@@ -8,9 +8,326 @@
 #include <string>
 #include <sstream>
 #include <algorithm>
+#include <queue>
 #include <mmsystem.h>
 
 #include "resources/mapas.h"
+#include <cstdint>
+
+// --- ESTRUTURA DO CABEÇALHO WAV ---
+#pragma pack(push, 1)
+struct WAVHeader {
+    char chunkId[4] = {'R', 'I', 'F', 'F'};
+    uint32_t chunkSize;
+    char format[4] = {'W', 'A', 'V', 'E'};
+    char subchunk1Id[4] = {'f', 'm', 't', ' '};
+    uint32_t subchunk1Size = 16;
+    uint16_t audioFormat = 1; // PCM
+    uint16_t numChannels = 1; // Mono
+    uint32_t sampleRate = 22050;
+    uint32_t byteRate;
+    uint16_t blockAlign;
+    uint16_t bitsPerSample = 16;
+    char subchunk2Id[4] = {'d', 'a', 't', 'a'};
+    uint32_t subchunk2Size;
+};
+#pragma pack(pop)
+
+// --- GERADORES DE ÁUDIO ---
+void gerarSomMovimento(const std::string& filePath) {
+    std::ofstream arquivo(filePath, std::ios::binary);
+    if (!arquivo.is_open()) return;
+
+    uint32_t sampleRate = 22050;
+    double duracao = 0.08; // 80 ms
+    int numSamples = sampleRate * duracao;
+    uint32_t dataSize = numSamples * 2;
+
+    WAVHeader header;
+    header.chunkSize = 36 + dataSize;
+    header.byteRate = sampleRate * 2;
+    header.blockAlign = 2;
+    header.subchunk2Size = dataSize;
+
+    arquivo.write(reinterpret_cast<char*>(&header), sizeof(header));
+
+    for (int i = 0; i < numSamples; i++) {
+        double t = (double)i / sampleRate;
+        double volume = 1.0 - (t / duracao);
+        double f = 120.0 - (70.0 * (t / duracao));
+        double angle = 2.0 * 3.14159265 * f * t;
+        int16_t sample = static_cast<int16_t>(std::sin(angle) * 8000.0 * volume);
+        arquivo.write(reinterpret_cast<char*>(&sample), sizeof(sample));
+    }
+    arquivo.close();
+}
+
+void gerarSomItem(const std::string& filePath) {
+    std::ofstream arquivo(filePath, std::ios::binary);
+    if (!arquivo.is_open()) return;
+
+    uint32_t sampleRate = 22050;
+    double duracao = 0.20; // 200 ms
+    int numSamples = sampleRate * duracao;
+    uint32_t dataSize = numSamples * 2;
+
+    WAVHeader header;
+    header.chunkSize = 36 + dataSize;
+    header.byteRate = sampleRate * 2;
+    header.blockAlign = 2;
+    header.subchunk2Size = dataSize;
+
+    arquivo.write(reinterpret_cast<char*>(&header), sizeof(header));
+
+    for (int i = 0; i < numSamples; i++) {
+        double t = (double)i / sampleRate;
+        double volume = 1.0 - (t / duracao);
+        double f = 880.0;
+        if (t > 0.07) f = 1320.0;
+        if (t > 0.14) f = 1760.0;
+        double angle = 2.0 * 3.14159265 * f * t;
+        double sineVal = std::sin(angle);
+        double val = (sineVal > 0.0) ? 1.0 : -1.0; // Square wave
+        int16_t sample = static_cast<int16_t>(val * 4000.0 * volume);
+        arquivo.write(reinterpret_cast<char*>(&sample), sizeof(sample));
+    }
+    arquivo.close();
+}
+
+void gerarSomInimigo(const std::string& filePath) {
+    std::ofstream arquivo(filePath, std::ios::binary);
+    if (!arquivo.is_open()) return;
+
+    uint32_t sampleRate = 22050;
+    double duracao = 0.12; // 120 ms
+    int numSamples = sampleRate * duracao;
+    uint32_t dataSize = numSamples * 2;
+
+    WAVHeader header;
+    header.chunkSize = 36 + dataSize;
+    header.byteRate = sampleRate * 2;
+    header.blockAlign = 2;
+    header.subchunk2Size = dataSize;
+
+    arquivo.write(reinterpret_cast<char*>(&header), sizeof(header));
+
+    for (int i = 0; i < numSamples; i++) {
+        double t = (double)i / sampleRate;
+        double volume = 1.0 - (t / duracao);
+        double f = 130.0 + 50.0 * std::sin(2.0 * 3.14159265 * 40.0 * t);
+        double angle = 2.0 * 3.14159265 * f * t;
+        int16_t sample = static_cast<int16_t>(std::sin(angle) * 7000.0 * volume);
+        arquivo.write(reinterpret_cast<char*>(&sample), sizeof(sample));
+    }
+    arquivo.close();
+}
+
+void gerarSomExplosao(const std::string& filePath) {
+    std::ofstream arquivo(filePath, std::ios::binary);
+    if (!arquivo.is_open()) return;
+
+    uint32_t sampleRate = 22050;
+    double duracao = 0.40; // 400 ms
+    int numSamples = sampleRate * duracao;
+    uint32_t dataSize = numSamples * 2;
+
+    WAVHeader header;
+    header.chunkSize = 36 + dataSize;
+    header.byteRate = sampleRate * 2;
+    header.blockAlign = 2;
+    header.subchunk2Size = dataSize;
+
+    arquivo.write(reinterpret_cast<char*>(&header), sizeof(header));
+
+    for (int i = 0; i < numSamples; i++) {
+        double t = (double)i / sampleRate;
+        double volume = 1.0 - (t / duracao);
+        double noise = (double)(rand() % 2000 - 1000) / 1000.0;
+        double rumble = std::sin(2.0 * 3.14159265 * 60.0 * t);
+        int16_t sample = static_cast<int16_t>((noise * 0.7 + rumble * 0.3) * 12000.0 * volume);
+        arquivo.write(reinterpret_cast<char*>(&sample), sizeof(sample));
+    }
+    arquivo.close();
+}
+
+void gerarSomKill(const std::string& filePath) {
+    std::ofstream arquivo(filePath, std::ios::binary);
+    if (!arquivo.is_open()) return;
+
+    uint32_t sampleRate = 22050;
+    double duracao = 0.25; // 250 ms
+    int numSamples = sampleRate * duracao;
+    uint32_t dataSize = numSamples * 2;
+
+    WAVHeader header;
+    header.chunkSize = 36 + dataSize;
+    header.byteRate = sampleRate * 2;
+    header.blockAlign = 2;
+    header.subchunk2Size = dataSize;
+
+    arquivo.write(reinterpret_cast<char*>(&header), sizeof(header));
+
+    for (int i = 0; i < numSamples; i++) {
+        double t = (double)i / sampleRate;
+        double volume = 1.0 - (t / duracao);
+        double f = 800.0 - 650.0 * (t / duracao);
+        double angle = 2.0 * 3.14159265 * f * t;
+        double sineVal = std::sin(angle);
+        double val = (sineVal > 0.0) ? 1.0 : -1.0; // Square wave
+        int16_t sample = static_cast<int16_t>(val * 5000.0 * volume);
+        arquivo.write(reinterpret_cast<char*>(&sample), sizeof(sample));
+    }
+    arquivo.close();
+}
+
+// --- CLASSE SOUND MANAGER (HYBRID ENGINE WITH DOS 8.3 SHORT PATHS) ---
+class SoundManager {
+public:
+    static std::string pathIntro;
+    static std::string pathMove;
+    static std::string pathEnemy;
+    static std::string pathItem;
+    static std::string pathExplode;
+    static std::string pathKill;
+    static std::vector<std::string> pathBGMs;
+
+    static void inicializar() {
+        pathIntro = encontrarSom("resources\\sounds\\intro.wav");
+        pathMove = encontrarSom("resources\\sounds\\move.wav");
+        pathEnemy = encontrarSom("resources\\sounds\\enemy.wav");
+        pathItem = encontrarSom("resources\\sounds\\item.wav");
+        pathExplode = encontrarSom("resources\\sounds\\explodir.wav");
+        pathKill = encontrarSom("resources\\sounds\\kill.wav");
+
+        // Fases do jogo. Atualmente todas usam bgm1.wav, mas
+        // já configurado em vetor para suportar facilmente bgm2.wav, bgm3.wav, etc. no futuro!
+        pathBGMs.clear();
+        pathBGMs.push_back(encontrarSom("resources\\sounds\\bgm1.wav")); // Fase 1
+        pathBGMs.push_back(encontrarSom("resources\\sounds\\bgm1.wav")); // Fase 2
+        pathBGMs.push_back(encontrarSom("resources\\sounds\\bgm1.wav")); // Fase 3
+        pathBGMs.push_back(encontrarSom("resources\\sounds\\bgm1.wav")); // Fase 4 (Boss)
+    }
+
+    static void fechar() {
+        pararTudoMCI();
+        PlaySoundA(NULL, NULL, 0);
+    }
+
+    static void tocarIntro() {
+        pararTudoMCI();
+        std::string mciPath = obterCaminhoMCI(pathIntro);
+        std::string cmdOpen = "open " + mciPath + " type mpegvideo alias intro";
+        mciSendStringA(cmdOpen.c_str(), NULL, 0, NULL);
+        mciSendStringA("play intro repeat", NULL, 0, NULL);
+    }
+
+    static void pararIntro() {
+        mciSendStringA("stop intro", NULL, 0, NULL);
+        mciSendStringA("close intro", NULL, 0, NULL);
+    }
+
+    static void tocarBGM(int fase) {
+        pararTudoMCI();
+        if (fase < 0 || fase >= (int)pathBGMs.size()) return;
+        
+        std::string mciPath = obterCaminhoMCI(pathBGMs[fase]);
+        std::string cmdOpen = "open " + mciPath + " type mpegvideo alias bgm";
+        mciSendStringA(cmdOpen.c_str(), NULL, 0, NULL);
+        mciSendStringA("play bgm repeat", NULL, 0, NULL);
+    }
+
+    static void pararBGM() {
+        mciSendStringA("stop bgm", NULL, 0, NULL);
+        mciSendStringA("close bgm", NULL, 0, NULL);
+    }
+
+    static void pararTudoMCI() {
+        mciSendStringA("stop intro", NULL, 0, NULL);
+        mciSendStringA("close intro", NULL, 0, NULL);
+        mciSendStringA("stop bgm", NULL, 0, NULL);
+        mciSendStringA("close bgm", NULL, 0, NULL);
+    }
+
+    static void tocarMovimento() {
+        PlaySoundA(pathMove.c_str(), NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+    }
+
+    static void tocarInimigo() {
+        PlaySoundA(pathEnemy.c_str(), NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+    }
+
+    static void tocarItem() {
+        PlaySoundA(pathItem.c_str(), NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+    }
+
+    static void tocarExplosao() {
+        PlaySoundA(pathExplode.c_str(), NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+    }
+
+    static void tocarKill() {
+        PlaySoundA(pathKill.c_str(), NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+    }
+
+    static std::string encontrarSom(std::string caminhoRelativo) {
+        for (std::size_t i = 0; i < caminhoRelativo.length(); i++) {
+            if (caminhoRelativo[i] == '/') caminhoRelativo[i] = '\\';
+        }
+        std::ifstream f(caminhoRelativo);
+        if (f.good()) return caminhoRelativo;
+        
+        std::string path2 = "..\\" + caminhoRelativo;
+        std::ifstream f2(path2);
+        if (f2.good()) return path2;
+
+        std::string path3 = "..\\..\\" + caminhoRelativo;
+        std::ifstream f3(path3);
+        if (f3.good()) return path3;
+
+        return caminhoRelativo;
+    }
+
+private:
+    static std::string obterCaminhoMCI(const std::string& caminhoRelativo) {
+        char buffer[MAX_PATH];
+        DWORD retval = GetFullPathNameA(caminhoRelativo.c_str(), MAX_PATH, buffer, NULL);
+        std::string absPath = (retval == 0) ? caminhoRelativo : std::string(buffer);
+        
+        char shortBuffer[MAX_PATH];
+        DWORD shortRetval = GetShortPathNameA(absPath.c_str(), shortBuffer, MAX_PATH);
+        if (shortRetval == 0) return absPath;
+        return std::string(shortBuffer);
+    }
+};
+
+// Definição dos membros estáticos do SoundManager
+std::string SoundManager::pathIntro = "";
+std::string SoundManager::pathMove = "";
+std::string SoundManager::pathEnemy = "";
+std::string SoundManager::pathItem = "";
+std::string SoundManager::pathExplode = "";
+std::string SoundManager::pathKill = "";
+std::vector<std::string> SoundManager::pathBGMs;
+
+void verificarEGerarSons() {
+    std::string baseDir = "";
+    if (std::ifstream("resources\\sounds\\intro.wav").good()) {
+        baseDir = "resources\\sounds\\";
+    } else if (std::ifstream("..\\resources\\sounds\\intro.wav").good()) {
+        baseDir = "..\\resources\\sounds\\";
+    } else if (std::ifstream("..\\..\\resources\\sounds\\intro.wav").good()) {
+        baseDir = "..\\..\\resources\\sounds\\";
+    } else {
+        CreateDirectoryA("resources", NULL);
+        CreateDirectoryA("resources\\sounds", NULL);
+        baseDir = "resources\\sounds\\";
+    }
+
+    if (!std::ifstream(baseDir + "move.wav").good()) gerarSomMovimento(baseDir + "move.wav");
+    if (!std::ifstream(baseDir + "item.wav").good()) gerarSomItem(baseDir + "item.wav");
+    if (!std::ifstream(baseDir + "enemy.wav").good()) gerarSomInimigo(baseDir + "enemy.wav");
+    if (!std::ifstream(baseDir + "explodir.wav").good()) gerarSomExplosao(baseDir + "explodir.wav");
+    if (!std::ifstream(baseDir + "kill.wav").good()) gerarSomKill(baseDir + "kill.wav");
+}
 
 #define TAM 15
 #define quantidadeFases 4
@@ -23,7 +340,22 @@ int movimentos = 0;
 int bombasUsadas = 0;
 int inimigosAbatidos = 0;
 int caixasDestruidas = 0;
-string playerName = "";
+int tempoCampanhaGasto = 0;
+
+// Controle da campanha e ranking individual
+int quantidadeJogadoresCampanha = 1;
+string playerNames[2] = {"", ""};
+int movimentosJogador[2] = {0, 0};
+int bombasUsadasJogador[2] = {0, 0};
+int inimigosAbatidosJogador[2] = {0, 0};
+int caixasDestruidasJogador[2] = {0, 0};
+
+// Modo de jogo: 1 = humano sozinho, 2 = dois humanos, 3 = robo sozinho
+int modoJogoCampanha = 1;
+bool roboAtivo = false;
+string acaoRoboAtual = "Aguardando inicio";
+DWORD ultimoMovimentoRobo = 0;
+DWORD ultimoPlantioRobo = 0;
 
 // --- ESTRUTURAS ---
 struct Ranking {
@@ -81,6 +413,7 @@ int mapasDificuldade[quantidadeDificuldades][quantidadeFases][TAM][TAM];
 // --- PROTÓTIPOS DAS FUNÇÕES ---
 void posicionarPortal(int mapaAtual[TAM][TAM]);
 bool iniciarJogo(int dificuldade, int fase);
+int escolherQuantidadeJogadores();
 void exibirRanking();
 void exibirSistemaPontuacao();
 void exibirDificuldadesEItens();
@@ -94,19 +427,37 @@ void exibirTelaVitoria();
 void exibirTelaDerrota();
 bool verificarVitoria(Inimigo inimigos[], int qtd);
 void limparExplosao(int mapaAtual[TAM][TAM]);
-void desenharExplosao(int mapaAtual[TAM][TAM], int fogoX, int fogoY, Personagem &p, Inimigo inimigos[], int qtd);
-void gerenciarBomba(int mapaAtual[TAM][TAM], Bomba &bomba, Personagem &personagem, Inimigo inimigos[], int quantidadeInimigos, bool &jogoAtivo);
-void moverInimigo(int mapaAtual[TAM][TAM], Inimigo &ini, Bomba &b, Personagem &p, int dificuldade);
-void renderizarHUD(Personagem p, int tempoDecorrido, int pontos, Inimigo inimigos[], int qtd);
-void renderizarJogo(int mapaAtual[TAM][TAM], Personagem p, Inimigo inimigos[], int qtd, Bomba b, vector<Bomba> &bombasBoss);
+void desenharExplosao(int mapaAtual[TAM][TAM], int fogoX, int fogoY, Personagem jogadores[], int qtdJogadores, int dono, Inimigo inimigos[], int qtd, int raio);
+void gerenciarBombasJogador(int mapaAtual[TAM][TAM], vector<Bomba> &bombasJogador, Personagem jogadores[], int qtdJogadores, int dono, Inimigo inimigos[], int quantidadeInimigos);
+void moverInimigo(int mapaAtual[TAM][TAM], Inimigo &ini, vector<Bomba> &bombasP1, vector<Bomba> &bombasP2, Personagem jogadores[], int qtdJogadores, int dificuldade);
+bool existeBombaNaPosicao(const vector<Bomba> &bombas, int x, int y);
+bool existeBombaNaPosicaoTodas(const vector<Bomba> &bombasP1, const vector<Bomba> &bombasP2, int x, int y);
+bool verificaCaminho(int mapaAtual[TAM][TAM], int x, int y, const vector<Bomba> &bombasP1, const vector<Bomba> &bombasP2, bool fantasma = false);
+int calcularPontosJogador(int indice);
+bool existeJogadorVivo(Personagem jogadores[], int qtdJogadores);
+void renderizarHUD(Personagem jogadores[], int qtdJogadores, int tempoDecorrido, Inimigo inimigos[], int qtd);
+void renderizarJogo(int mapaAtual[TAM][TAM], Personagem jogadores[], int qtdJogadores, Inimigo inimigos[], int qtd, vector<Bomba> &bombasP1, vector<Bomba> &bombasP2, vector<Bomba> &bombasBoss);
 void renderizarLinhasRanking();
-void atualizarRanking(const string &playerName, int totalPontos, int tempoGasto);
+void atualizarRanking(const string &playerName, int totalPontos, int tempoGasto, int jogador);
 void gerarCaixasAleatorias(int mapaAtual[TAM][TAM], int chanceCaixa);
 bool posicaoProtegida(int linha, int coluna);
-void exibirTelaFinal(int totalPontos, int tempoGasto);
+void limparAreasProtegidasJogadores(int mapaAtual[TAM][TAM]);
+bool todosJogadoresPassaramPortal(bool jogadoresNoPortal[], Personagem jogadores[], int qtdJogadores);
+void exibirTelaFinal(int tempoGasto);
 int escolherDificuldade();
-void acoesBoss(int mapaAtual[TAM][TAM], Inimigo &boss, Personagem &p, vector<Bomba> &bombasBoss);
-void gerenciarBombasBoss(int mapaAtual[TAM][TAM], vector<Bomba> &bombasBoss, Personagem &p, Inimigo inimigos[], int qtd);
+void acoesBoss(int mapaAtual[TAM][TAM], Inimigo &boss, Personagem jogadores[], int qtdJogadores, vector<Bomba> &bombasBoss);
+void gerenciarBombasBoss(int mapaAtual[TAM][TAM], vector<Bomba> &bombasBoss, Personagem jogadores[], int qtdJogadores, Inimigo inimigos[], int qtd);
+void ajustarRelogiosDepoisPause(DWORD pausaDuracao, DWORD &tempoInicio, vector<Bomba> &bombasP1, vector<Bomba> &bombasP2, vector<Bomba> &bombasBoss, Inimigo inimigos[], int quantidadeInimigos);
+void pausarJogo(DWORD &tempoInicio, vector<Bomba> &bombasP1, vector<Bomba> &bombasP2, vector<Bomba> &bombasBoss, Inimigo inimigos[], int quantidadeInimigos);
+void propagarFogoRecursivo(int mapaAtual[TAM][TAM], int x, int y, int raio, int dx, int dy, int dono);
+bool posicaoPerigosaParaRobo(int mapaAtual[TAM][TAM], int x, int y, const vector<Bomba> &bombasP1, const vector<Bomba> &bombasP2, Inimigo inimigos[], int quantidadeInimigos, int raio, int distanciaMinimaInimigo = 1);
+bool existeRotaDeFugaParaRobo(int mapaAtual[TAM][TAM], Personagem &robo, vector<Bomba> bombasP1, vector<Bomba> bombasP2, Inimigo inimigos[], int quantidadeInimigos);
+int escolherMelhorDirecaoRobo(int mapaAtual[TAM][TAM], Personagem &robo, const vector<Bomba> &bombasP1, const vector<Bomba> &bombasP2, Inimigo inimigos[], int quantidadeInimigos, Coordenadas alvo, bool fugindo);
+int escolherDirecaoFugaRoboBFS(int mapaAtual[TAM][TAM], Personagem &robo, const vector<Bomba> &bombasP1, const vector<Bomba> &bombasP2, Inimigo inimigos[], int quantidadeInimigos);
+bool tentarMoverJogador(int jogador, int dx, int dy, Personagem jogadores[], int qtdJogadores, int mapaAtual[TAM][TAM], vector<Bomba> &bombasP1, vector<Bomba> &bombasP2);
+bool plantarBombaJogador(int jogador, Personagem jogadores[], vector<Bomba> &bombasP1, vector<Bomba> &bombasP2);
+void executarRobo(int mapaAtual[TAM][TAM], Personagem jogadores[], int qtdJogadores, vector<Bomba> &bombasP1, vector<Bomba> &bombasP2, Inimigo inimigos[], int quantidadeInimigos, bool portalAtivo, Coordenadas portalPos);
+
 
 template <typename T>
 T calcularPontuacaoDinamica(T abatidos, T caixas, T movs, T bombas) {
@@ -121,236 +472,6 @@ void exibirMensagemStatus(string msg, int delayMs) {
     cout << "\n> " << msg << " <\n";
     Sleep(delayMs);
 }
-
-bool verificaCaminho(int mapaAtual[TAM][TAM], int x, int y, Bomba &b, bool fantasma = false) {
-    if (x < 0 || x >= TAM || y < 0 || y >= TAM) return false;
-    if (mapaAtual[x][y] == 1) return false;
-    if (!fantasma && mapaAtual[x][y] == 2) return false;
-    if (b.bombaAtiva && x == b.posicao.X && y == b.posicao.Y) return false;
-    return true;
-}
-
-void propagarFogoRecursivo(int mapaAtual[TAM][TAM], int x, int y, int raio, int dx, int dy) {
-    if (raio == 0) return;
-
-    int nx = x + dx;
-    int ny = y + dy;
-
-    if (nx < 0 || nx >= TAM || ny < 0 || ny >= TAM) return;
-    if (mapaAtual[nx][ny] == 1) return;
-
-    if (mapaAtual[nx][ny] == 2) {
-        caixasDestruidas++;
-        if (rand() % 100 < 40) {
-            mapaAtual[nx][ny] = (rand() % 7) + 6;
-        } else {
-            mapaAtual[nx][ny] = 4;
-        }
-        return;
-    }
-
-    if (mapaAtual[nx][ny] != 5) mapaAtual[nx][ny] = 4;
-    propagarFogoRecursivo(mapaAtual, nx, ny, raio - 1, dx, dy);
-}
-
-void limparExplosao(int mapaAtual[TAM][TAM]) {
-    for(int i = 0; i < TAM; i++) {
-        for(int j = 0; j < TAM; j++) {
-            if(mapaAtual[i][j] == 4) mapaAtual[i][j] = 0;
-        }
-    }
-}
-
-void desenharExplosao(int mapaAtual[TAM][TAM], int fogoX, int fogoY, Personagem &p, Inimigo inimigos[], int qtd) {
-    mapaAtual[fogoX][fogoY] = 4;
-
-    propagarFogoRecursivo(mapaAtual, fogoX, fogoY, p.raioBomba, 1, 0);
-    propagarFogoRecursivo(mapaAtual, fogoX, fogoY, p.raioBomba, -1, 0);
-    propagarFogoRecursivo(mapaAtual, fogoX, fogoY, p.raioBomba, 0, 1);
-    propagarFogoRecursivo(mapaAtual, fogoX, fogoY, p.raioBomba, 0, -1);
-
-    for (int k = 0; k < qtd; k++) {
-        if (inimigos[k].posicao.X != -1 && mapaAtual[inimigos[k].posicao.X][inimigos[k].posicao.Y] == 4) {
-            inimigos[k].vidas--;
-
-            if (inimigos[k].vidas <= 0) {
-                inimigos[k].posicao.X = -1;
-                inimigosAbatidos++;
-            } else if (inimigos[k].isBoss) {
-                inimigos[k].tempoTeleporte = 0;
-            }
-        }
-    }
-
-    if (mapaAtual[p.posicao.X][p.posicao.Y] == 4) {
-        if (p.invulneravel) {
-            p.invulneravel = false;
-        } else {
-            p.vidas--;
-            if (p.vidas <= 0) p.hp = false;
-        }
-    }
-}
-
-void acoesBoss(int mapaAtual[TAM][TAM], Inimigo &boss, Personagem &p, vector<Bomba> &bombasBoss) {
-    DWORD agora = GetTickCount();
-
-    if (agora - boss.tempoTeleporte > 5000) {
-        vector<Coordenadas> livres;
-        for(int i = 0; i < TAM; i++) {
-            for(int j = 0; j < TAM; j++) {
-                if(mapaAtual[i][j] == 0 && (abs(i - p.posicao.X) > 2 || abs(j - p.posicao.Y) > 2)) {
-                    livres.push_back({i, j});
-                }
-            }
-        }
-        if(!livres.empty()) {
-            boss.posicao = livres[rand() % livres.size()];
-            Beep(700, 50); // Efeito sonoro do teleporte do boss
-        }
-        boss.tempoTeleporte = agora;
-    }
-
-    if (agora - boss.tempoSpawnBomba > 4000) {
-        Bomba bombaBoss;
-        bombaBoss.posicao = p.posicao;
-        bombaBoss.bombaAtiva = true;
-        bombaBoss.tempobomba = agora;
-        bombasBoss.push_back(bombaBoss);
-        boss.tempoSpawnBomba = agora;
-        Beep(500, 50); // Efeito sonoro da bomba plantada pelo Boss
-    }
-}
-
-void gerenciarBombasBoss(int mapaAtual[TAM][TAM], vector<Bomba> &bombasBoss, Personagem &p, Inimigo inimigos[], int qtd) {
-    DWORD agora = GetTickCount();
-
-    for (auto it = bombasBoss.begin(); it != bombasBoss.end(); ) {
-        if (it->bombaAtiva && (agora - it->tempobomba > 2000)) {
-            it->bombaAtiva = false;
-            it->explosao.explodindo = true;
-            it->explosao.posicao = it->posicao;
-            it->explosao.tempoExplodindo = agora;
-
-            int raioOriginal = p.raioBomba;
-            p.raioBomba = 3;
-            desenharExplosao(mapaAtual, it->posicao.X, it->posicao.Y, p, inimigos, qtd);
-            p.raioBomba = raioOriginal;
-
-            Beep(350, 100); // Explosão do Boss
-            Beep(250, 150);
-        }
-
-        if (it->explosao.explodindo) {
-            if (mapaAtual[p.posicao.X][p.posicao.Y] == 4) {
-                if (p.invulneravel) p.invulneravel = false;
-                else {
-                    p.vidas--;
-                    if(p.vidas <= 0) p.hp = false;
-                    p.posicao = {1,1};
-                }
-            }
-            if (agora - it->explosao.tempoExplodindo > 500) {
-                limparExplosao(mapaAtual);
-                it = bombasBoss.erase(it);
-                continue;
-            }
-        }
-        ++it;
-    }
-}
-
-void gerenciarBomba(int mapaAtual[TAM][TAM], Bomba &bomba, Personagem &personagem, Inimigo inimigos[], int quantidadeInimigos, bool &jogoAtivo) {
-    DWORD agora = GetTickCount();
-
-    if (bomba.bombaAtiva) {
-        DWORD tempoDetonacao = personagem.bombaRelogio ? 1000 : 2500;
-
-        if (agora - bomba.tempobomba > tempoDetonacao) {
-            bomba.bombaAtiva = false;
-            bomba.explosao.explodindo = true;
-            bomba.explosao.posicao = bomba.posicao;
-            bomba.explosao.tempoExplodindo = agora;
-            desenharExplosao(mapaAtual, bomba.posicao.X, bomba.posicao.Y, personagem, inimigos, quantidadeInimigos);
-
-            Beep(400, 100);
-            Beep(300, 150);
-        }
-    }
-
-    if (bomba.explosao.explodindo) {
-        if (mapaAtual[personagem.posicao.X][personagem.posicao.Y] == 4) {
-            if (!personagem.invulneravel) {
-                personagem.vidas--;
-                if(personagem.vidas <= 0) personagem.hp = false;
-            } else {
-                personagem.invulneravel = false;
-            }
-        }
-
-        if (agora - bomba.explosao.tempoExplodindo > 500) {
-            limparExplosao(mapaAtual);
-            bomba.explosao.explodindo = false;
-        }
-    }
-
-    if (!personagem.hp) jogoAtivo = false;
-}
-
-void moverInimigo(int mapaAtual[TAM][TAM], Inimigo &ini, Bomba &b, Personagem &p, int dificuldade) {
-    if (ini.posicao.X == -1) return;
-
-    DWORD velocidade = ini.isBoss ? 400 : 800;
-
-    if (GetTickCount() - ini.tempoMover > velocidade) {
-        int chancePerseguir = 0;
-        if (ini.isBoss) chancePerseguir = 100;
-        else if (dificuldade == 1) chancePerseguir = 50;
-        else if (dificuldade == 2) chancePerseguir = 75;
-
-        if (rand() % 100 < chancePerseguir) {
-            if (ini.posicao.X < p.posicao.X) ini.direcao = 1;
-            else if (ini.posicao.X > p.posicao.X) ini.direcao = 0;
-            else if (ini.posicao.Y < p.posicao.Y) ini.direcao = 3;
-            else if (ini.posicao.Y > p.posicao.Y) ini.direcao = 2;
-        } else {
-            if (rand() % 100 < 50) ini.direcao = rand() % 4;
-        }
-
-        int novoX = ini.posicao.X;
-        int novoY = ini.posicao.Y;
-
-        switch (ini.direcao) {
-            case 0: novoX--; break;
-            case 1: novoX++; break;
-            case 2: novoY--; break;
-            case 3: novoY++; break;
-        }
-
-        if (verificaCaminho(mapaAtual, novoX, novoY, b) && mapaAtual[novoX][novoY] != 4) {
-            ini.posicao.X = novoX;
-            ini.posicao.Y = novoY;
-            Beep(300, 5); // Bipe ultra-curto do inimigo caminhando
-        } else {
-            ini.direcao = rand() % 4;
-        }
-        ini.tempoMover = GetTickCount();
-    }
-}
-
-void posicionarPortal(int mapaAtual[TAM][TAM]) {
-    vector<Coordenadas> livres;
-    for (int i = 0; i < TAM; i++) {
-        for (int j = 0; j < TAM; j++) {
-            if (mapaAtual[i][j] == 0) livres.push_back({i, j});
-        }
-    }
-    if (!livres.empty()) {
-        Coordenadas pos = livres[rand() % livres.size()];
-        mapaAtual[pos.X][pos.Y] = 5;
-    }
-}
-
 bool iniciarJogo(int dificuldade, int fase) {
     bool venceuFase = false;
     int mapaAtual[TAM][TAM];
@@ -389,24 +510,31 @@ bool iniciarJogo(int dificuldade, int fase) {
 
     if (dificuldade == 0) { gerarCaixasAleatorias(mapaAtual, 25); quantidadeInimigos = 3; }
     else if (dificuldade == 1) { gerarCaixasAleatorias(mapaAtual, 35); quantidadeInimigos = 5; }
-    else if (dificuldade == 2) { gerarCaixasAleatorias(mapaAtual, 45); quantidadeInimigos = 7; }
+    else { gerarCaixasAleatorias(mapaAtual, 45); quantidadeInimigos = 7; }
+
+    // Garante que as areas iniciais dos jogadores fiquem livres mesmo se a matriz da fase
+    // ou a geracao aleatoria tiver colocado blocos quebraveis perto do nascimento.
+    limparAreasProtegidasJogadores(mapaAtual);
 
     portalAtivo = false;
     portalPos = {-1, -1};
 
-    static Personagem p;
+    static Personagem jogadores[2];
     if (fase == 0) {
-        p.posicao = {1, 1};
-        p.hp = true;
-        p.vidas = 1;
-        p.raioBomba = 1;
-        p.maxBombas = 1;
-        p.velocidade = 1;
-        p.bombaRelogio = false;
-        p.invulneravel = false;
-        p.fantasma = false;
+        for (int i = 0; i < 2; i++) {
+            jogadores[i].posicao = (i == 0 ? Coordenadas{1, 1} : Coordenadas{1, 13});
+            jogadores[i].hp = true;
+            jogadores[i].vidas = 1;
+            jogadores[i].raioBomba = 1;
+            jogadores[i].maxBombas = 1;
+            jogadores[i].velocidade = 1;
+            jogadores[i].bombaRelogio = false;
+            jogadores[i].invulneravel = false;
+            jogadores[i].fantasma = false;
+        }
     } else {
-        p.posicao = {1, 1};
+        jogadores[0].posicao = {1, 1};
+        jogadores[1].posicao = {1, 13};
     }
 
     Inimigo* inimigos = new Inimigo[quantidadeInimigos];
@@ -415,11 +543,13 @@ bool iniciarJogo(int dificuldade, int fase) {
         do {
             x = rand() % TAM;
             y = rand() % TAM;
-        } while (mapaAtual[x][y] != 0 || (x == 1 && y == 1) || (x == 1 && y == 2) || (x == 2 && y == 1));
+        } while (mapaAtual[x][y] != 0 || posicaoProtegida(x, y));
 
         inimigos[i].posicao.X = x;
         inimigos[i].posicao.Y = y;
         inimigos[i].tempoMover = 0;
+        inimigos[i].tempoTeleporte = 0;
+        inimigos[i].tempoSpawnBomba = 0;
         inimigos[i].direcao = rand() % 4;
 
         if (fase == 3 && i == 0) {
@@ -431,31 +561,44 @@ bool iniciarJogo(int dificuldade, int fase) {
         }
     }
 
-    Bomba b = {{0,0}, false, 0, {{0,0}, false, 0}};
+    vector<Bomba> bombasP1;
+    vector<Bomba> bombasP2;
     vector<Bomba> bombasBoss;
     bool jogoAtivo = true;
+    bool jogadoresNoPortal[2] = {false, false};
 
-    if (fase == 0) {
-        movimentos = 0;
-        bombasUsadas = 0;
-        inimigosAbatidos = 0;
-        caixasDestruidas = 0;
-    }
     DWORD tempoInicio = GetTickCount();
 
-    if (playerName == "") {
+    if (playerNames[0] == "") {
         limparTela();
-        cout << "Digite o seu nickname: ";
-        cin >> playerName;
+        if (roboAtivo) {
+            cout << "Digite o nickname do Robo para o ranking: ";
+            cin >> playerNames[0];
+            acaoRoboAtual = "Analisando o mapa";
+        } else {
+            cout << "Digite o nickname do Jogador 1: ";
+            cin >> playerNames[0];
+            if (quantidadeJogadoresCampanha == 2) {
+                cout << "Digite o nickname do Jogador 2: ";
+                cin >> playerNames[1];
+            }
+        }
     }
 
     limparTela();
     cout << "Fase " << fase + 1 << "\n";
     if (fase == 3) cout << "CUIDADO! O Boss esta a solta!\n";
     cout << "Iniciando o jogo... Prepare-se!\n";
+    if (quantidadeJogadoresCampanha == 2) {
+        cout << "J1: WASD + ESPACO | J2: SETAS + DELETE\n";
+    } else {
+        cout << "J1: WASD + ESPACO\n";
+    }
     exibirMensagemStatus("Pressione qualquer tecla para começar...", 0);
     getch();
     limparTela();
+
+    SoundManager::tocarBGM(fase);
 
     while(jogoAtivo) {
         if (!portalAtivo && verificarVitoria(inimigos, quantidadeInimigos)) {
@@ -466,113 +609,759 @@ bool iniciarJogo(int dificuldade, int fase) {
             portalAtivo = true;
         }
 
-        int tempoDecorrido = (GetTickCount() - tempoInicio) / 1000;
-        int pontosDinamicos = calcularPontuacaoDinamica<int>(inimigosAbatidos, caixasDestruidas, movimentos, bombasUsadas);
+        int tempoDecorrido = tempoCampanhaGasto + ((GetTickCount() - tempoInicio) / 1000);
         moverCursorParaInicio();
-        renderizarHUD(p, tempoDecorrido, pontosDinamicos, inimigos, quantidadeInimigos);
-
-        renderizarJogo(mapaAtual, p, inimigos, quantidadeInimigos, b, bombasBoss);
+        renderizarHUD(jogadores, quantidadeJogadoresCampanha, tempoDecorrido, inimigos, quantidadeInimigos);
+        renderizarJogo(mapaAtual, jogadores, quantidadeJogadoresCampanha, inimigos, quantidadeInimigos, bombasP1, bombasP2, bombasBoss);
 
         if (_kbhit()) {
             char tecla = getch();
-            int nx = p.posicao.X;
-            int ny = p.posicao.Y;
+            int jogador = -1;
+            int dx = 0, dy = 0;
             bool moveu = false;
+            bool plantar = false;
 
-            if(tecla == 'w') { nx--; moveu = true; }
-            if(tecla == 's') { nx++; moveu = true; }
-            if(tecla == 'a') { ny--; moveu = true; }
-            if(tecla == 'd') { ny++; moveu = true; }
-
-            if(tecla == ' ') {
-                if (!b.bombaAtiva && !b.explosao.explodindo) {
-                    b.tempobomba = GetTickCount();
-                    b.bombaAtiva = true;
-                    b.posicao = p.posicao;
-                    bombasUsadas++;
-                }
+            if(tecla == 'p' || tecla == 'P' || tecla == 27) {
+                pausarJogo(tempoInicio, bombasP1, bombasP2, bombasBoss, inimigos, quantidadeInimigos);
+                continue;
             }
 
-            if(moveu && verificaCaminho(mapaAtual, nx, ny, b, p.fantasma)) {
-                Beep(800, 10); // Bipe super rápido para simular os passos do personagem principal
+            if(tecla == 'w' || tecla == 'W') { jogador = 0; dx = -1; moveu = true; }
+            else if(tecla == 's' || tecla == 'S') { jogador = 0; dx = 1; moveu = true; }
+            else if(tecla == 'a' || tecla == 'A') { jogador = 0; dy = -1; moveu = true; }
+            else if(tecla == 'd' || tecla == 'D') { jogador = 0; dy = 1; moveu = true; }
+            else if(tecla == ' ') { jogador = 0; plantar = true; }
+            else if ((tecla == 0 || tecla == -32 || tecla == 224) && quantidadeJogadoresCampanha == 2) {
+                char especial = getch();
+                jogador = 1;
+                if (especial == 72) { dx = -1; moveu = true; }
+                else if (especial == 80) { dx = 1; moveu = true; }
+                else if (especial == 75) { dy = -1; moveu = true; }
+                else if (especial == 77) { dy = 1; moveu = true; }
+                else if (especial == 83) { plantar = true; } // DELETE
+                else jogador = -1;
+            }
 
-                if (mapaAtual[nx][ny] >= 6 && mapaAtual[nx][ny] <= 12) {
-                    switch(mapaAtual[nx][ny]) {
-                        case 6: p.raioBomba++; break;
-                        case 7: p.maxBombas++; break;
-                        case 8: p.velocidade++; break;
-                        case 9: p.vidas++; break;
-                        case 10: p.bombaRelogio = true; break;
-                        case 11: p.invulneravel = true; break;
-                        case 12: p.fantasma = true; break;
-                    }
-                    Beep(987, 100);
-                    Beep(1318, 150);
-                    mapaAtual[nx][ny] = 0;
+            if (jogador >= 0 && jogador < quantidadeJogadoresCampanha && jogadores[jogador].hp && !jogadoresNoPortal[jogador]) {
+                vector<Bomba> &bombasDoJogador = (jogador == 0 ? bombasP1 : bombasP2);
+
+                if (plantar) {
+                    plantarBombaJogador(jogador, jogadores, bombasP1, bombasP2);
                 }
 
-                p.posicao.X = nx;
-                p.posicao.Y = ny;
-                movimentos++;
+                if(moveu) {
+                    tentarMoverJogador(jogador, dx, dy, jogadores, quantidadeJogadoresCampanha, mapaAtual, bombasP1, bombasP2);
+                }
             }
         }
 
-        gerenciarBomba(mapaAtual, b, p, inimigos, quantidadeInimigos, jogoAtivo);
-        gerenciarBombasBoss(mapaAtual, bombasBoss, p, inimigos, quantidadeInimigos);
+        if (roboAtivo) {
+            executarRobo(mapaAtual, jogadores, quantidadeJogadoresCampanha, bombasP1, bombasP2, inimigos, quantidadeInimigos, portalAtivo, portalPos);
+        }
+
+        gerenciarBombasJogador(mapaAtual, bombasP1, jogadores, quantidadeJogadoresCampanha, 0, inimigos, quantidadeInimigos);
+        if (quantidadeJogadoresCampanha == 2) {
+            gerenciarBombasJogador(mapaAtual, bombasP2, jogadores, quantidadeJogadoresCampanha, 1, inimigos, quantidadeInimigos);
+        }
+        gerenciarBombasBoss(mapaAtual, bombasBoss, jogadores, quantidadeJogadoresCampanha, inimigos, quantidadeInimigos);
 
         for(int i = 0; i < quantidadeInimigos; i++) {
-            moverInimigo(mapaAtual, inimigos[i], b, p, dificuldade);
+            moverInimigo(mapaAtual, inimigos[i], bombasP1, bombasP2, jogadores, quantidadeJogadoresCampanha, dificuldade);
 
-            // AÇÕES DO BOSS APLICADAS AQUI
             if (inimigos[i].isBoss && inimigos[i].posicao.X != -1) {
-                acoesBoss(mapaAtual, inimigos[i], p, bombasBoss);
+                acoesBoss(mapaAtual, inimigos[i], jogadores, quantidadeJogadoresCampanha, bombasBoss);
             }
 
-            if (p.posicao.X == inimigos[i].posicao.X && p.posicao.Y == inimigos[i].posicao.Y && inimigos[i].posicao.X != -1) {
-                if(p.invulneravel) {
-                    p.invulneravel = false;
-                    inimigos[i].posicao.X = -1;
-                } else {
-                    p.vidas--;
-                    if(p.vidas <= 0) jogoAtivo = false;
-                    else {
-                        p.posicao = {1,1};
-                        Beep(300, 200);
-                        Beep(200, 300);
+            for (int j = 0; j < quantidadeJogadoresCampanha; j++) {
+                if (jogadores[j].hp && !jogadoresNoPortal[j] && jogadores[j].posicao.X == inimigos[i].posicao.X && jogadores[j].posicao.Y == inimigos[i].posicao.Y && inimigos[i].posicao.X != -1) {
+                    if(jogadores[j].invulneravel) {
+                        jogadores[j].invulneravel = false;
+                        inimigos[i].posicao.X = -1;
+                    } else {
+                        jogadores[j].vidas--;
+                        if(jogadores[j].vidas <= 0) jogadores[j].hp = false;
+                        else {
+                            jogadores[j].posicao = (j == 0 ? Coordenadas{1,1} : Coordenadas{1,13});
+                            Beep(300, 200);
+                            Beep(200, 300);
+                        }
                     }
                 }
             }
         }
 
-        if (portalAtivo && p.posicao.X == portalPos.X && p.posicao.Y == portalPos.Y) {
-            venceuFase = true;
-            exibirTelaVitoria();
+        if (portalAtivo) {
+            for (int j = 0; j < quantidadeJogadoresCampanha; j++) {
+                if (!jogadoresNoPortal[j] && jogadores[j].hp && jogadores[j].posicao.X == portalPos.X && jogadores[j].posicao.Y == portalPos.Y) {
+                    jogadoresNoPortal[j] = true;
+
+                    if (quantidadeJogadoresCampanha == 2) {
+                        jogadores[j].posicao = {-1, -1}; // tira do mapa para nao bloquear a porta do outro jogador
+                        exibirMensagemStatus("Jogador " + to_string(j + 1) + " entrou no portal. Aguardando o outro jogador...", 700);
+                    }
+                }
+            }
+
+            if (todosJogadoresPassaramPortal(jogadoresNoPortal, jogadores, quantidadeJogadoresCampanha)) {
+                venceuFase = true;
+                exibirTelaVitoria();
+                jogoAtivo = false;
+            }
+        }
+
+        if (!existeJogadorVivo(jogadores, quantidadeJogadoresCampanha) && !todosJogadoresPassaramPortal(jogadoresNoPortal, jogadores, quantidadeJogadoresCampanha)) {
             jogoAtivo = false;
         }
-        else if (!jogoAtivo && !venceuFase) {
+
+        if (!jogoAtivo && !venceuFase) {
             exibirTelaDerrota();
             Sleep(1500);
         }
     }
 
     limparTela();
+    SoundManager::pararBGM();
 
     int tempoGasto = (GetTickCount() - tempoInicio) / 1000;
-    int totalPontos = calcularPontuacaoDinamica<int>(inimigosAbatidos, caixasDestruidas, movimentos, bombasUsadas);
+    tempoCampanhaGasto += tempoGasto;
 
     if (!venceuFase || fase == quantidadeFases - 1) {
-        atualizarRanking(playerName, totalPontos, tempoGasto);
-        exibirTelaFinal(totalPontos, tempoGasto);
+        for (int i = 0; i < quantidadeJogadoresCampanha; i++) {
+            atualizarRanking(playerNames[i], calcularPontosJogador(i), tempoCampanhaGasto, i);
+        }
+        exibirTelaFinal(tempoCampanhaGasto);
     }
 
     delete[] inimigos;
     return venceuFase;
 }
 
-void renderizarHUD(Personagem p, int tempoDecorrido, int pontos, Inimigo inimigos[], int qtd) {
+
+
+void ajustarRelogiosDepoisPause(DWORD pausaDuracao, DWORD &tempoInicio, vector<Bomba> &bombasP1, vector<Bomba> &bombasP2, vector<Bomba> &bombasBoss, Inimigo inimigos[], int quantidadeInimigos) {
+    tempoInicio += pausaDuracao;
+    for (auto &b : bombasP1) { b.tempobomba += pausaDuracao; if (b.explosao.explodindo) b.explosao.tempoExplodindo += pausaDuracao; }
+    for (auto &b : bombasP2) { b.tempobomba += pausaDuracao; if (b.explosao.explodindo) b.explosao.tempoExplodindo += pausaDuracao; }
+    for (auto &b : bombasBoss) { b.tempobomba += pausaDuracao; if (b.explosao.explodindo) b.explosao.tempoExplodindo += pausaDuracao; }
+    for (int i = 0; i < quantidadeInimigos; i++) {
+        inimigos[i].tempoMover += pausaDuracao;
+        inimigos[i].tempoTeleporte += pausaDuracao;
+        inimigos[i].tempoSpawnBomba += pausaDuracao;
+    }
+    ultimoMovimentoRobo += pausaDuracao;
+    ultimoPlantioRobo += pausaDuracao;
+}
+
+void pausarJogo(DWORD &tempoInicio, vector<Bomba> &bombasP1, vector<Bomba> &bombasP2, vector<Bomba> &bombasBoss, Inimigo inimigos[], int quantidadeInimigos) {
+    DWORD inicioPause = GetTickCount();
+    limparTela();
+    cout << "=========================================" << endl;
+    cout << "              JOGO PAUSADO              " << endl;
+    cout << "=========================================" << endl;
+    cout << " O tempo, os inimigos, as bombas e o robo" << endl;
+    cout << " ficam parados enquanto o jogo esta pausado." << endl;
+    cout << "\n Pressione P ou ESC para voltar ao jogo." << endl;
+
+    while (true) {
+        if (_kbhit()) {
+            char tecla = getch();
+            if (tecla == 'p' || tecla == 'P' || tecla == 27) break;
+        }
+        Sleep(50);
+    }
+    DWORD duracaoPause = GetTickCount() - inicioPause;
+    ajustarRelogiosDepoisPause(duracaoPause, tempoInicio, bombasP1, bombasP2, bombasBoss, inimigos, quantidadeInimigos);
+    limparTela();
+}
+
+bool existeBombaNaPosicao(const vector<Bomba> &bombas, int x, int y) {
+    for (const auto &b : bombas) {
+        if (b.bombaAtiva && b.posicao.X == x && b.posicao.Y == y) return true;
+    }
+    return false;
+}
+
+bool existeBombaNaPosicaoTodas(const vector<Bomba> &bombasP1, const vector<Bomba> &bombasP2, int x, int y) {
+    return existeBombaNaPosicao(bombasP1, x, y) || existeBombaNaPosicao(bombasP2, x, y);
+}
+
+bool verificaCaminho(int mapaAtual[TAM][TAM], int x, int y, const vector<Bomba> &bombasP1, const vector<Bomba> &bombasP2, bool fantasma) {
+    if (x < 0 || x >= TAM || y < 0 || y >= TAM) return false;
+    if (mapaAtual[x][y] == 1) return false;
+    if (!fantasma && mapaAtual[x][y] == 2) return false;
+    if (mapaAtual[x][y] == 4) return false;
+    if (existeBombaNaPosicaoTodas(bombasP1, bombasP2, x, y)) return false;
+    return true;
+}
+
+void propagarFogoRecursivo(int mapaAtual[TAM][TAM], int x, int y, int raio, int dx, int dy, int dono) {
+    if (raio <= 0) return;
+    int nx = x + dx;
+    int ny = y + dy;
+    if (nx < 0 || nx >= TAM || ny < 0 || ny >= TAM) return;
+    if (mapaAtual[nx][ny] == 1) return;
+
+    if (mapaAtual[nx][ny] == 2) {
+        caixasDestruidas++;
+        if (dono >= 0 && dono < 2) caixasDestruidasJogador[dono]++;
+        if (rand() % 100 < 40) mapaAtual[nx][ny] = (rand() % 7) + 6;
+        else mapaAtual[nx][ny] = 4;
+        return;
+    }
+
+    if (mapaAtual[nx][ny] != 5) mapaAtual[nx][ny] = 4;
+    propagarFogoRecursivo(mapaAtual, nx, ny, raio - 1, dx, dy, dono);
+}
+
+void limparExplosao(int mapaAtual[TAM][TAM]) {
+    for (int i = 0; i < TAM; i++) for (int j = 0; j < TAM; j++) if (mapaAtual[i][j] == 4) mapaAtual[i][j] = 0;
+}
+
+void desenharExplosao(int mapaAtual[TAM][TAM], int fogoX, int fogoY, Personagem jogadores[], int qtdJogadores, int dono, Inimigo inimigos[], int qtd, int raio) {
+    SoundManager::tocarExplosao();
+    mapaAtual[fogoX][fogoY] = 4;
+    propagarFogoRecursivo(mapaAtual, fogoX, fogoY, raio, 1, 0, dono);
+    propagarFogoRecursivo(mapaAtual, fogoX, fogoY, raio, -1, 0, dono);
+    propagarFogoRecursivo(mapaAtual, fogoX, fogoY, raio, 0, 1, dono);
+    propagarFogoRecursivo(mapaAtual, fogoX, fogoY, raio, 0, -1, dono);
+
+    for (int k = 0; k < qtd; k++) {
+        if (inimigos[k].posicao.X != -1 && mapaAtual[inimigos[k].posicao.X][inimigos[k].posicao.Y] == 4) {
+            inimigos[k].vidas--;
+            if (inimigos[k].vidas <= 0) {
+                inimigos[k].posicao.X = -1;
+                inimigosAbatidos++;
+                if (dono >= 0 && dono < 2) inimigosAbatidosJogador[dono]++;
+                SoundManager::tocarKill();
+            } else if (inimigos[k].isBoss) {
+                inimigos[k].tempoTeleporte = 0;
+            }
+        }
+    }
+
+    for (int j = 0; j < qtdJogadores; j++) {
+        if (jogadores[j].hp && mapaAtual[jogadores[j].posicao.X][jogadores[j].posicao.Y] == 4) {
+            if (jogadores[j].invulneravel) jogadores[j].invulneravel = false;
+            else {
+                jogadores[j].vidas--;
+                if (jogadores[j].vidas <= 0) jogadores[j].hp = false;
+            }
+        }
+    }
+}
+
+void acoesBoss(int mapaAtual[TAM][TAM], Inimigo &boss, Personagem jogadores[], int qtdJogadores, vector<Bomba> &bombasBoss) {
+    DWORD agora = GetTickCount();
+    if (agora - boss.tempoTeleporte > 5000) {
+        vector<Coordenadas> livres;
+        for (int i = 0; i < TAM; i++) for (int j = 0; j < TAM; j++) {
+            if (mapaAtual[i][j] == 0) {
+                bool longe = true;
+                for (int p = 0; p < qtdJogadores; p++) if (jogadores[p].hp && abs(i - jogadores[p].posicao.X) <= 2 && abs(j - jogadores[p].posicao.Y) <= 2) longe = false;
+                if (longe) livres.push_back({i, j});
+            }
+        }
+        if (!livres.empty()) boss.posicao = livres[rand() % livres.size()];
+        boss.tempoTeleporte = agora;
+    }
+    if (agora - boss.tempoSpawnBomba > 4000) {
+        int alvo = 0;
+        for (int p = 0; p < qtdJogadores; p++) if (jogadores[p].hp) { alvo = p; break; }
+        Bomba b;
+        b.posicao = jogadores[alvo].posicao;
+        b.bombaAtiva = true;
+        b.tempobomba = agora;
+        bombasBoss.push_back(b);
+        boss.tempoSpawnBomba = agora;
+    }
+}
+
+void gerenciarBombasBoss(int mapaAtual[TAM][TAM], vector<Bomba> &bombasBoss, Personagem jogadores[], int qtdJogadores, Inimigo inimigos[], int qtd) {
+    DWORD agora = GetTickCount();
+    for (auto it = bombasBoss.begin(); it != bombasBoss.end(); ) {
+        if (it->bombaAtiva && agora - it->tempobomba > 2000) {
+            it->bombaAtiva = false;
+            it->explosao.explodindo = true;
+            it->explosao.posicao = it->posicao;
+            it->explosao.tempoExplodindo = agora;
+            desenharExplosao(mapaAtual, it->posicao.X, it->posicao.Y, jogadores, qtdJogadores, -1, inimigos, qtd, 3);
+        }
+        if (it->explosao.explodindo && agora - it->explosao.tempoExplodindo > 500) {
+            limparExplosao(mapaAtual);
+            it = bombasBoss.erase(it);
+            continue;
+        }
+        ++it;
+    }
+}
+
+void gerenciarBombasJogador(int mapaAtual[TAM][TAM], vector<Bomba> &bombasJogador, Personagem jogadores[], int qtdJogadores, int dono, Inimigo inimigos[], int quantidadeInimigos) {
+    DWORD agora = GetTickCount();
+    for (auto it = bombasJogador.begin(); it != bombasJogador.end(); ) {
+        if (it->bombaAtiva) {
+            DWORD tempoDetonacao = jogadores[dono].bombaRelogio ? 1000 : 2500;
+            if (agora - it->tempobomba > tempoDetonacao) {
+                it->bombaAtiva = false;
+                it->explosao.explodindo = true;
+                it->explosao.posicao = it->posicao;
+                it->explosao.tempoExplodindo = agora;
+                desenharExplosao(mapaAtual, it->posicao.X, it->posicao.Y, jogadores, qtdJogadores, dono, inimigos, quantidadeInimigos, jogadores[dono].raioBomba);
+                if (roboAtivo && dono == 0) acaoRoboAtual = "Bomba explodiu";
+            }
+        }
+        if (it->explosao.explodindo && agora - it->explosao.tempoExplodindo > 500) {
+            limparExplosao(mapaAtual);
+            it = bombasJogador.erase(it);
+            continue;
+        }
+        ++it;
+    }
+}
+
+void moverInimigo(int mapaAtual[TAM][TAM], Inimigo &ini, vector<Bomba> &bombasP1, vector<Bomba> &bombasP2, Personagem jogadores[], int qtdJogadores, int dificuldade) {
+    if (ini.posicao.X == -1) return;
+    DWORD velocidade = ini.isBoss ? 400 : 800;
+    if (GetTickCount() - ini.tempoMover <= velocidade) return;
+
+    int alvo = -1;
+    int menorDist = 9999;
+    for (int p = 0; p < qtdJogadores; p++) {
+        if (!jogadores[p].hp || jogadores[p].posicao.X < 0) continue;
+        int d = abs(ini.posicao.X - jogadores[p].posicao.X) + abs(ini.posicao.Y - jogadores[p].posicao.Y);
+        if (d < menorDist) { menorDist = d; alvo = p; }
+    }
+
+    int chancePerseguir = ini.isBoss ? 100 : (dificuldade == 1 ? 50 : (dificuldade == 2 ? 75 : 0));
+    if (alvo >= 0 && rand() % 100 < chancePerseguir) {
+        if (ini.posicao.X < jogadores[alvo].posicao.X) ini.direcao = 1;
+        else if (ini.posicao.X > jogadores[alvo].posicao.X) ini.direcao = 0;
+        else if (ini.posicao.Y < jogadores[alvo].posicao.Y) ini.direcao = 3;
+        else if (ini.posicao.Y > jogadores[alvo].posicao.Y) ini.direcao = 2;
+    } else if (rand() % 100 < 50) ini.direcao = rand() % 4;
+
+    int nx = ini.posicao.X, ny = ini.posicao.Y;
+    if (ini.direcao == 0) nx--;
+    else if (ini.direcao == 1) nx++;
+    else if (ini.direcao == 2) ny--;
+    else if (ini.direcao == 3) ny++;
+
+    if (verificaCaminho(mapaAtual, nx, ny, bombasP1, bombasP2, false)) {
+        ini.posicao.X = nx;
+        ini.posicao.Y = ny;
+        
+        // Toca o som de movimento do inimigo com 25% de chance se estiver perto de algum jogador ativo
+        bool pertoDeJogador = false;
+        for (int p = 0; p < qtdJogadores; p++) {
+            if (jogadores[p].hp && jogadores[p].posicao.X != -1) {
+                int d = abs(nx - jogadores[p].posicao.X) + abs(ny - jogadores[p].posicao.Y);
+                if (d <= 4) {
+                    pertoDeJogador = true;
+                    break;
+                }
+            }
+        }
+        if (pertoDeJogador && (rand() % 100 < 25)) {
+            SoundManager::tocarInimigo();
+        }
+    } else ini.direcao = rand() % 4;
+
+    ini.tempoMover = GetTickCount();
+}
+
+void posicionarPortal(int mapaAtual[TAM][TAM]) {
+    vector<Coordenadas> livres;
+    for (int i = 0; i < TAM; i++) for (int j = 0; j < TAM; j++) if (mapaAtual[i][j] == 0) livres.push_back({i, j});
+    if (!livres.empty()) {
+        Coordenadas p = livres[rand() % livres.size()];
+        mapaAtual[p.X][p.Y] = 5;
+    }
+}
+
+int calcularPontosJogador(int indice) {
+    return calcularPontuacaoDinamica<int>(inimigosAbatidosJogador[indice], caixasDestruidasJogador[indice], movimentosJogador[indice], bombasUsadasJogador[indice]);
+}
+
+bool existeJogadorVivo(Personagem jogadores[], int qtdJogadores) {
+    for (int i = 0; i < qtdJogadores; i++) if (jogadores[i].hp) return true;
+    return false;
+}
+
+bool plantarBombaJogador(int jogador, Personagem jogadores[], vector<Bomba> &bombasP1, vector<Bomba> &bombasP2) {
+    vector<Bomba> &bombasDoJogador = (jogador == 0 ? bombasP1 : bombasP2);
+    int ativas = 0;
+    for (const auto &b : bombasDoJogador) if (b.bombaAtiva) ativas++;
+    if (ativas >= jogadores[jogador].maxBombas) return false;
+    if (existeBombaNaPosicaoTodas(bombasP1, bombasP2, jogadores[jogador].posicao.X, jogadores[jogador].posicao.Y)) return false;
+
+    Bomba novaBomba;
+    novaBomba.tempobomba = GetTickCount();
+    novaBomba.bombaAtiva = true;
+    novaBomba.posicao = jogadores[jogador].posicao;
+    bombasDoJogador.push_back(novaBomba);
+    bombasUsadasJogador[jogador]++;
+    bombasUsadas++;
+    return true;
+}
+
+bool tentarMoverJogador(int jogador, int dx, int dy, Personagem jogadores[], int qtdJogadores, int mapaAtual[TAM][TAM], vector<Bomba> &bombasP1, vector<Bomba> &bombasP2) {
+    int nx = jogadores[jogador].posicao.X + dx;
+    int ny = jogadores[jogador].posicao.Y + dy;
+    for (int outro = 0; outro < qtdJogadores; outro++) {
+        if (outro != jogador && jogadores[outro].hp && jogadores[outro].posicao.X == nx && jogadores[outro].posicao.Y == ny) return false;
+    }
+    if (!verificaCaminho(mapaAtual, nx, ny, bombasP1, bombasP2, jogadores[jogador].fantasma)) return false;
+
+    bool pegouItem = false;
+    if (mapaAtual[nx][ny] >= 6 && mapaAtual[nx][ny] <= 12) {
+        switch (mapaAtual[nx][ny]) {
+            case 6: jogadores[jogador].raioBomba++; break;
+            case 7: jogadores[jogador].maxBombas++; break;
+            case 8: jogadores[jogador].velocidade++; break;
+            case 9: jogadores[jogador].vidas++; break;
+            case 10: jogadores[jogador].bombaRelogio = true; break;
+            case 11: jogadores[jogador].invulneravel = true; break;
+            case 12: jogadores[jogador].fantasma = true; break;
+        }
+        mapaAtual[nx][ny] = 0;
+        SoundManager::tocarItem();
+        pegouItem = true;
+    }
+    jogadores[jogador].posicao.X = nx;
+    jogadores[jogador].posicao.Y = ny;
+    movimentosJogador[jogador]++;
+    movimentos++;
+    if (!pegouItem) {
+        SoundManager::tocarMovimento();
+    }
+    return true;
+}
+
+bool linhaLivreParaExplosao(int mapaAtual[TAM][TAM], int x1, int y1, int x2, int y2, int raio) {
+    if (x1 == x2 && abs(y1-y2) <= raio) {
+        int passo = (y2 > y1) ? 1 : -1;
+        for (int y = y1 + passo; y != y2; y += passo) if (mapaAtual[x1][y] == 1 || mapaAtual[x1][y] == 2) return false;
+        return true;
+    }
+    if (y1 == y2 && abs(x1-x2) <= raio) {
+        int passo = (x2 > x1) ? 1 : -1;
+        for (int x = x1 + passo; x != x2; x += passo) if (mapaAtual[x][y1] == 1 || mapaAtual[x][y1] == 2) return false;
+        return true;
+    }
+    return false;
+}
+
+int distanciaAteInimigoMaisProximo(int x, int y, Inimigo inimigos[], int quantidadeInimigos) {
+    int menor = 9999;
+    for (int i = 0; i < quantidadeInimigos; i++) {
+        if (inimigos[i].posicao.X == -1) continue;
+        int d = abs(x - inimigos[i].posicao.X) + abs(y - inimigos[i].posicao.Y);
+        if (d < menor) menor = d;
+    }
+    return menor;
+}
+
+int distanciaAteBombaMaisProximaEmLinha(int mapaAtual[TAM][TAM], int x, int y, const vector<Bomba> &bombasP1, const vector<Bomba> &bombasP2, int raio) {
+    int menor = 9999;
+    for (const auto &b : bombasP1) {
+        if (b.bombaAtiva && linhaLivreParaExplosao(mapaAtual, b.posicao.X, b.posicao.Y, x, y, raio)) {
+            int d = abs(x - b.posicao.X) + abs(y - b.posicao.Y);
+            if (d < menor) menor = d;
+        }
+    }
+    for (const auto &b : bombasP2) {
+        if (b.bombaAtiva && linhaLivreParaExplosao(mapaAtual, b.posicao.X, b.posicao.Y, x, y, raio)) {
+            int d = abs(x - b.posicao.X) + abs(y - b.posicao.Y);
+            if (d < menor) menor = d;
+        }
+    }
+    return menor;
+}
+
+bool posicaoPerigosaParaRobo(int mapaAtual[TAM][TAM], int x, int y, const vector<Bomba> &bombasP1, const vector<Bomba> &bombasP2, Inimigo inimigos[], int quantidadeInimigos, int raio, int distanciaMinimaInimigo) {
+    if (x < 0 || x >= TAM || y < 0 || y >= TAM) return true;
+    if (mapaAtual[x][y] == 4) return true;
+
+    for (int i = 0; i < quantidadeInimigos; i++) {
+        if (inimigos[i].posicao.X == -1) continue;
+        int d = abs(x - inimigos[i].posicao.X) + abs(y - inimigos[i].posicao.Y);
+        int limite = inimigos[i].isBoss ? max(2, distanciaMinimaInimigo) : distanciaMinimaInimigo;
+        if (d <= limite) return true;
+    }
+
+    for (const auto &b : bombasP1) if (b.bombaAtiva && linhaLivreParaExplosao(mapaAtual, b.posicao.X, b.posicao.Y, x, y, raio)) return true;
+    for (const auto &b : bombasP2) if (b.bombaAtiva && linhaLivreParaExplosao(mapaAtual, b.posicao.X, b.posicao.Y, x, y, raio)) return true;
+    return false;
+}
+
+bool existeRotaDeFugaParaRobo(int mapaAtual[TAM][TAM], Personagem &robo, vector<Bomba> bombasP1, vector<Bomba> bombasP2, Inimigo inimigos[], int quantidadeInimigos) {
+    Bomba simulada;
+    simulada.posicao = robo.posicao;
+    simulada.bombaAtiva = true;
+    simulada.tempobomba = GetTickCount();
+    bombasP1.push_back(simulada);
+
+    int dirs[4][2] = {{-1,0},{1,0},{0,-1},{0,1}};
+    bool visitado[TAM][TAM] = {};
+    queue<Coordenadas> fila;
+    fila.push(robo.posicao);
+    visitado[robo.posicao.X][robo.posicao.Y] = true;
+
+    while (!fila.empty()) {
+        Coordenadas atual = fila.front();
+        fila.pop();
+        if (!posicaoPerigosaParaRobo(mapaAtual, atual.X, atual.Y, bombasP1, bombasP2, inimigos, quantidadeInimigos, robo.raioBomba, 1)) return true;
+        for (int i = 0; i < 4; i++) {
+            int nx = atual.X + dirs[i][0];
+            int ny = atual.Y + dirs[i][1];
+            if (nx < 0 || nx >= TAM || ny < 0 || ny >= TAM || visitado[nx][ny]) continue;
+            if (!verificaCaminho(mapaAtual, nx, ny, bombasP1, bombasP2, robo.fantasma)) continue;
+            visitado[nx][ny] = true;
+            fila.push({nx, ny});
+        }
+    }
+    return false;
+}
+
+int escolherMelhorDirecaoRobo(int mapaAtual[TAM][TAM], Personagem &robo, const vector<Bomba> &bombasP1, const vector<Bomba> &bombasP2, Inimigo inimigos[], int quantidadeInimigos, Coordenadas alvo, bool fugindo) {
+    int dirs[4][2] = {{-1,0},{1,0},{0,-1},{0,1}};
+    int melhorDir = -1;
+    int melhorNota = -999999;
+    for (int i = 0; i < 4; i++) {
+        int nx = robo.posicao.X + dirs[i][0];
+        int ny = robo.posicao.Y + dirs[i][1];
+        if (!verificaCaminho(mapaAtual, nx, ny, bombasP1, bombasP2, robo.fantasma)) continue;
+        bool perigoTotal = posicaoPerigosaParaRobo(mapaAtual, nx, ny, bombasP1, bombasP2, inimigos, quantidadeInimigos, robo.raioBomba, fugindo ? 1 : 2);
+        if (perigoTotal) continue;
+        int distInimigo = distanciaAteInimigoMaisProximo(nx, ny, inimigos, quantidadeInimigos);
+        int distBomba = distanciaAteBombaMaisProximaEmLinha(mapaAtual, nx, ny, bombasP1, bombasP2, robo.raioBomba);
+        int distAlvo = (alvo.X == -1) ? 0 : abs(nx - alvo.X) + abs(ny - alvo.Y);
+        int nota = 0;
+        if (fugindo) {
+            nota += min(distInimigo, 8) * 30;
+            nota += min(distBomba, 8) * 20;
+        } else {
+            nota -= distAlvo * 12;
+            nota += min(distInimigo, 6) * 15;
+        }
+        nota += rand() % 6;
+        if (nota > melhorNota) { melhorNota = nota; melhorDir = i; }
+    }
+    return melhorDir;
+}
+
+int escolherDirecaoFugaRoboBFS(int mapaAtual[TAM][TAM], Personagem &robo, const vector<Bomba> &bombasP1, const vector<Bomba> &bombasP2, Inimigo inimigos[], int quantidadeInimigos) {
+    // Essa função é diferente da escolha normal de direção.
+    // Quando o robô acabou de plantar uma bomba, as casas vizinhas ainda podem estar dentro do raio da explosão.
+    // Então ele precisa aceitar dar 1 ou 2 passos "ainda perigosos" para chegar em uma casa realmente segura.
+    int dirs[4][2] = {{-1,0},{1,0},{0,-1},{0,1}};
+
+    struct NoFuga {
+        int x, y, primeiroPasso, passos;
+    };
+
+    bool visitado[TAM][TAM] = {};
+    queue<NoFuga> fila;
+    fila.push({robo.posicao.X, robo.posicao.Y, -1, 0});
+    visitado[robo.posicao.X][robo.posicao.Y] = true;
+
+    int melhorDir = -1;
+    int melhorNota = -999999;
+
+    while (!fila.empty()) {
+        NoFuga atual = fila.front();
+        fila.pop();
+
+        if (atual.passos > 0) {
+            bool seguro = !posicaoPerigosaParaRobo(mapaAtual, atual.x, atual.y, bombasP1, bombasP2, inimigos, quantidadeInimigos, robo.raioBomba, 1);
+            if (seguro) {
+                int distInimigo = distanciaAteInimigoMaisProximo(atual.x, atual.y, inimigos, quantidadeInimigos);
+                int distBomba = distanciaAteBombaMaisProximaEmLinha(mapaAtual, atual.x, atual.y, bombasP1, bombasP2, robo.raioBomba);
+                int nota = 1000 - atual.passos * 25 + min(distInimigo, 8) * 20 + min(distBomba, 8) * 15;
+
+                // Preferimos uma casa segura mais próxima, mas sem colar em inimigo ou bomba.
+                if (nota > melhorNota) {
+                    melhorNota = nota;
+                    melhorDir = atual.primeiroPasso;
+                }
+            }
+        }
+
+        // Não precisa procurar o mapa inteiro. Em 8 passos já dá para sair do raio de uma bomba comum.
+        if (atual.passos >= 8) continue;
+
+        for (int i = 0; i < 4; i++) {
+            int nx = atual.x + dirs[i][0];
+            int ny = atual.y + dirs[i][1];
+            if (nx < 0 || nx >= TAM || ny < 0 || ny >= TAM || visitado[nx][ny]) continue;
+            if (!verificaCaminho(mapaAtual, nx, ny, bombasP1, bombasP2, robo.fantasma)) continue;
+
+            // Durante a fuga, o robô pode atravessar momentaneamente a linha da explosão,
+            // mas não deve atravessar uma casa colada em inimigo.
+            bool pertoDeInimigo = false;
+            for (int k = 0; k < quantidadeInimigos; k++) {
+                if (inimigos[k].posicao.X == -1) continue;
+                int d = abs(nx - inimigos[k].posicao.X) + abs(ny - inimigos[k].posicao.Y);
+                if (d <= 1) {
+                    pertoDeInimigo = true;
+                    break;
+                }
+            }
+            if (pertoDeInimigo) continue;
+
+            visitado[nx][ny] = true;
+            int primeiro = (atual.primeiroPasso == -1) ? i : atual.primeiroPasso;
+            fila.push({nx, ny, primeiro, atual.passos + 1});
+        }
+    }
+
+    return melhorDir;
+}
+
+void executarRobo(int mapaAtual[TAM][TAM], Personagem jogadores[], int qtdJogadores, vector<Bomba> &bombasP1, vector<Bomba> &bombasP2, Inimigo inimigos[], int quantidadeInimigos, bool portalAtivo, Coordenadas portalPos) {
+    if (!roboAtivo || !jogadores[0].hp) return;
+    DWORD agora = GetTickCount();
+    if (agora - ultimoMovimentoRobo < 320) return;
+    ultimoMovimentoRobo = agora;
+
+    Personagem &robo = jogadores[0];
+    int x = robo.posicao.X;
+    int y = robo.posicao.Y;
+    int dirs[4][2] = {{-1,0},{1,0},{0,-1},{0,1}};
+
+    bool estaEmPerigo = posicaoPerigosaParaRobo(mapaAtual, x, y, bombasP1, bombasP2, inimigos, quantidadeInimigos, robo.raioBomba, 1);
+    if (estaEmPerigo) {
+        int dirFuga = escolherDirecaoFugaRoboBFS(mapaAtual, robo, bombasP1, bombasP2, inimigos, quantidadeInimigos);
+        if (dirFuga == -1) {
+            dirFuga = escolherMelhorDirecaoRobo(mapaAtual, robo, bombasP1, bombasP2, inimigos, quantidadeInimigos, {-1, -1}, true);
+        }
+
+        if (dirFuga != -1) {
+            tentarMoverJogador(0, dirs[dirFuga][0], dirs[dirFuga][1], jogadores, qtdJogadores, mapaAtual, bombasP1, bombasP2);
+            acaoRoboAtual = "Fugindo para fora do raio da bomba";
+        } else {
+            acaoRoboAtual = "Encurralado, procurando saida";
+        }
+        return;
+    }
+
+    // Se o robo ja plantou uma bomba e conseguiu sair do raio dela,
+    // ele deve esperar parado. Isso evita o movimento "vai e volta" e
+    // melhora a pontuacao, porque cada movimento reduz pontos.
+    bool temBombaDoRoboAtiva = false;
+    for (const auto &bomba : bombasP1) {
+        if (bomba.bombaAtiva) {
+            temBombaDoRoboAtiva = true;
+            break;
+        }
+    }
+
+    if (temBombaDoRoboAtiva) {
+        int distanciaInimigo = distanciaAteInimigoMaisProximo(x, y, inimigos, quantidadeInimigos);
+
+        // Se estiver fora do raio da bomba e nenhum inimigo estiver colado,
+        // a melhor jogada e nao gastar movimento.
+        if (distanciaInimigo > 1) {
+            acaoRoboAtual = "Aguardando bomba explodir para economizar movimentos";
+            return;
+        }
+
+        // Se um inimigo chegar muito perto enquanto ele espera, ele foge.
+        int dirSegura = escolherMelhorDirecaoRobo(mapaAtual, robo, bombasP1, bombasP2, inimigos, quantidadeInimigos, {-1, -1}, true);
+        if (dirSegura != -1) {
+            tentarMoverJogador(0, dirs[dirSegura][0], dirs[dirSegura][1], jogadores, qtdJogadores, mapaAtual, bombasP1, bombasP2);
+            acaoRoboAtual = "Desviando de inimigo enquanto espera a bomba";
+        } else {
+            acaoRoboAtual = "Aguardando bomba explodir";
+        }
+        return;
+    }
+
+    bool inimigoPerto = false;
+    bool caixaPerto = false;
+    for (int i = 0; i < 4; i++) {
+        int nx = x + dirs[i][0], ny = y + dirs[i][1];
+        if (nx < 0 || nx >= TAM || ny < 0 || ny >= TAM) continue;
+        for (int k = 0; k < quantidadeInimigos; k++) {
+            if (inimigos[k].posicao.X == nx && inimigos[k].posicao.Y == ny && inimigos[k].posicao.X != -1) inimigoPerto = true;
+        }
+        if (mapaAtual[nx][ny] == 2) caixaPerto = true;
+    }
+
+    if ((inimigoPerto || caixaPerto) && agora - ultimoPlantioRobo > 900) {
+        if (existeRotaDeFugaParaRobo(mapaAtual, robo, bombasP1, bombasP2, inimigos, quantidadeInimigos)) {
+            if (plantarBombaJogador(0, jogadores, bombasP1, bombasP2)) {
+                ultimoPlantioRobo = agora;
+                int dirFuga = escolherDirecaoFugaRoboBFS(mapaAtual, robo, bombasP1, bombasP2, inimigos, quantidadeInimigos);
+                if (dirFuga != -1) {
+                    tentarMoverJogador(0, dirs[dirFuga][0], dirs[dirFuga][1], jogadores, qtdJogadores, mapaAtual, bombasP1, bombasP2);
+                    acaoRoboAtual = "Plantou bomba e saiu do raio";
+                } else {
+                    acaoRoboAtual = "Plantou bomba e procura fuga";
+                }
+                return;
+            }
+        } else {
+            acaoRoboAtual = "Nao plantou bomba: sem rota de fuga";
+        }
+    }
+
+    Coordenadas alvo = {-1, -1};
+    if (portalAtivo) {
+        alvo = portalPos;
+        acaoRoboAtual = "Indo para o portal";
+    } else {
+        int melhor = 9999;
+        for (int k = 0; k < quantidadeInimigos; k++) {
+            if (inimigos[k].posicao.X == -1) continue;
+            int d = abs(x - inimigos[k].posicao.X) + abs(y - inimigos[k].posicao.Y);
+            if (d < melhor) { melhor = d; alvo = inimigos[k].posicao; }
+        }
+        if (alvo.X == -1) {
+            for (int i = 0; i < TAM; i++) for (int j = 0; j < TAM; j++) {
+                if (mapaAtual[i][j] == 2) {
+                    int d = abs(x - i) + abs(y - j);
+                    if (d < melhor) { melhor = d; alvo = {i,j}; }
+                }
+            }
+        }
+        if (alvo.X != -1) acaoRoboAtual = "Procurando alvo com seguranca";
+    }
+
+    int melhorDir = escolherMelhorDirecaoRobo(mapaAtual, robo, bombasP1, bombasP2, inimigos, quantidadeInimigos, alvo, false);
+    if (melhorDir != -1) {
+        tentarMoverJogador(0, dirs[melhorDir][0], dirs[melhorDir][1], jogadores, qtdJogadores, mapaAtual, bombasP1, bombasP2);
+    } else {
+        melhorDir = escolherMelhorDirecaoRobo(mapaAtual, robo, bombasP1, bombasP2, inimigos, quantidadeInimigos, alvo, true);
+        if (melhorDir != -1) {
+            tentarMoverJogador(0, dirs[melhorDir][0], dirs[melhorDir][1], jogadores, qtdJogadores, mapaAtual, bombasP1, bombasP2);
+            acaoRoboAtual = "Passando por rota arriscada";
+        } else {
+            acaoRoboAtual = "Aguardando caminho seguro";
+        }
+    }
+}
+
+void renderizarHUD(Personagem jogadores[], int qtdJogadores, int tempoDecorrido, Inimigo inimigos[], int qtd) {
     cout << "===============================================\n";
-    printf(" TEMPO: %03ds | PONTOS: %04d | VIDAS: %d %s\n", tempoDecorrido, pontos, p.vidas, (p.invulneravel ? "[ESCUDO]" : ""));
-    printf(" MOVS : %03d  | BOMB+ : %02d   | FOGO : %d\n", movimentos, p.maxBombas, p.raioBomba);
+    cout << " TEMPO: " << tempoDecorrido << "s | PAUSE: P ou ESC\n";
+    for (int i = 0; i < qtdJogadores; i++) {
+        int pontos = calcularPontosJogador(i);
+        cout << " J" << (i + 1) << " " << playerNames[i]
+             << " | PTS: " << pontos
+             << " | VIDAS: " << jogadores[i].vidas << (jogadores[i].hp ? (jogadores[i].posicao.X == -1 ? " [NO PORTAL]" : "") : " [MORTO]")
+             << " | BOMBAS: " << jogadores[i].maxBombas
+             << " | FOGO: " << jogadores[i].raioBomba;
+        if (jogadores[i].invulneravel) cout << " [ESCUDO]";
+        if (jogadores[i].fantasma) cout << " [FANTASMA]";
+        if (jogadores[i].bombaRelogio) cout << " [RELOGIO]";
+        cout << "\n";
+    }
+    if (roboAtivo) {
+        cout << " ROBO: " << acaoRoboAtual;
+    } else {
+        cout << " CONTROLES: J1=WASD/ESPACO";
+        if (qtdJogadores == 2) cout << " | J2=SETAS/DELETE";
+    }
 
     int hpBoss = 0;
     for(int k = 0; k < qtd; k++) {
@@ -580,24 +1369,24 @@ void renderizarHUD(Personagem p, int tempoDecorrido, int pontos, Inimigo inimigo
             hpBoss = inimigos[k].vidas;
         }
     }
-
-    cout << " BUFFS: ";
-    if (p.fantasma) cout << "[FANTASMA] ";
-    if (p.bombaRelogio) cout << "[RELOGIO] ";
-    if (!p.fantasma && !p.bombaRelogio) cout << "Nenhum";
-
-    if (hpBoss > 0) cout << "      | BOSS HP: " << hpBoss << " 👹";
-
+    if (hpBoss > 0) cout << " | BOSS HP: " << hpBoss << " 👹";
     cout << "\n===============================================\n";
 }
 
-void renderizarJogo(int mapaAtual[TAM][TAM], Personagem p, Inimigo inimigos[], int qtd, Bomba b, vector<Bomba> &bombasBoss) {
+void renderizarJogo(int mapaAtual[TAM][TAM], Personagem jogadores[], int qtdJogadores, Inimigo inimigos[], int qtd, vector<Bomba> &bombasP1, vector<Bomba> &bombasP2, vector<Bomba> &bombasBoss) {
     for (int i = 0; i < TAM; i++) {
         for (int j = 0; j < TAM; j++) {
-            if (i == p.posicao.X && j == p.posicao.Y) {
-                if (p.fantasma) cout << "😎"; else cout << "🤠";
+            bool desenhouJogador = false;
+            for (int p = 0; p < qtdJogadores; p++) {
+                if (jogadores[p].hp && i == jogadores[p].posicao.X && j == jogadores[p].posicao.Y) {
+                    if (p == 0) cout << (jogadores[p].fantasma ? "😎" : "🤠");
+                    else cout << (jogadores[p].fantasma ? "🕶️" : "🤖");
+                    desenhouJogador = true;
+                    break;
+                }
             }
-            else {
+
+            if (!desenhouJogador) {
                 bool desenhouInimigo = false;
                 for (int k = 0; k < qtd; k++) {
                     if (i == inimigos[k].posicao.X && j == inimigos[k].posicao.Y && inimigos[k].posicao.X != -1) {
@@ -608,7 +1397,8 @@ void renderizarJogo(int mapaAtual[TAM][TAM], Personagem p, Inimigo inimigos[], i
                     }
                 }
                 if (!desenhouInimigo) {
-                    if (b.bombaAtiva && i == b.posicao.X && j == b.posicao.Y) cout << "💣";
+                    if (existeBombaNaPosicao(bombasP1, i, j)) cout << "💣";
+                    else if (existeBombaNaPosicao(bombasP2, i, j)) cout << "🧨";
                     else {
                         bool ehBombaBoss = false;
                         for (const auto& bb : bombasBoss) {
@@ -691,16 +1481,37 @@ void exibirComoFunciona() {
     cout << "=========================================\n";
     cout << "         COMO FUNCIONA O JOGO            \n";
     cout << "=========================================\n";
-    cout << " * Você controla o Bomberman pelo mapa.\n";
-    cout << " * Objetivo: Eliminar todos os inimigos na tela.\n";
-    cout << " * Cuidado para não ser pego pelos monstros ou\n";
-    cout << "   pela explosão da sua própria bomba!\n\n";
-    cout << " COMANDOS:\n";
+    cout << " * Objetivo: eliminar todos os inimigos.\n";
+    cout << " * Quando todos forem derrotados, procure\n";
+    cout << "   o portal para passar de fase.\n";
+    cout << " * Cuidado com os monstros e com a explosao\n";
+    cout << "   das bombas.\n\n";
+
+    cout << " MODO [1] - UM JOGADOR:\n";
+    cout << "   O Jogador 1 controla o personagem sozinho.\n";
     cout << "   [W] Mover para Cima\n";
     cout << "   [S] Mover para Baixo\n";
     cout << "   [A] Mover para Esquerda\n";
     cout << "   [D] Mover para Direita\n";
-    cout << "   [ESPAÇO] Plantar Bomba\n";
+    cout << "   [ESPACO] Plantar Bomba\n\n";
+
+    cout << " MODO [2] - DOIS JOGADORES:\n";
+    cout << "   Os dois jogadores jogam na mesma matriz,\n";
+    cout << "   com o mesmo mapa e os mesmos inimigos.\n";
+    cout << "   Jogador 1: WASD para mover e ESPACO para bomba.\n";
+    cout << "   Jogador 2: SETAS para mover e DELETE para bomba.\n";
+    cout << "   O ranking e calculado individualmente pelo\n";
+    cout << "   nome de cada jogador.\n\n";
+
+    cout << " MODO [3] - ROBO JOGANDO SOZINHO:\n";
+    cout << "   O robo controla o personagem automaticamente.\n";
+    cout << "   Ele anda, procura inimigos, planta bombas,\n";
+    cout << "   foge das explosoes e tenta chegar ao portal.\n";
+    cout << "   Voce pode apenas assistir e acompanhar no HUD\n";
+    cout << "   o que ele esta fazendo.\n\n";
+
+    cout << " PAUSE:\n";
+    cout << "   [P] ou [ESC] pausa o jogo todo.\n";
     cout << "=========================================\n";
     pausarParaVoltar();
 }
@@ -810,26 +1621,30 @@ void renderizarLinhasRanking() {
     }
 }
 
-void exibirTelaFinal(int totalPontos, int tempoGasto) {
+void exibirTelaFinal(int tempoGasto) {
     limparTela();
     cout << "=========================================\n";
     cout << "           FIM DA PARTIDA                \n";
     cout << "=========================================\n";
-    cout << " Tempo gasto         : " << tempoGasto << " segundos\n";
-    cout << " Movimentos efetuados: " << movimentos << " (-" << movimentos << " pts)\n";
-    cout << " Bombas soltadas     : " << bombasUsadas << " (-" << bombasUsadas * 2 << " pts)\n";
-    cout << " Inimigos eliminados : " << inimigosAbatidos << " (+" << inimigosAbatidos * 100 << " pts)\n";
-    cout << " Caixas destruídas   : " << caixasDestruidas << " (+" << caixasDestruidas * 20 << " pts)\n";
-    cout << "-----------------------------------------\n";
-    cout << " PONTUAÇÃO FINAL     : " << (totalPontos < 0 ? 0 : totalPontos) << " pontos\n";
+    cout << " Tempo total da campanha: " << tempoGasto << " segundos\n";
+    for (int i = 0; i < quantidadeJogadoresCampanha; i++) {
+        int pontos = calcularPontosJogador(i);
+        cout << "-----------------------------------------\n";
+        cout << " Jogador " << (i + 1) << ": " << playerNames[i] << "\n";
+        cout << " Pontuacao final   : " << pontos << " pontos\n";
+        cout << " Movimentos        : " << movimentosJogador[i] << "\n";
+        cout << " Bombas usadas     : " << bombasUsadasJogador[i] << "\n";
+        cout << " Inimigos abatidos : " << inimigosAbatidosJogador[i] << "\n";
+        cout << " Caixas destruidas : " << caixasDestruidasJogador[i] << "\n";
+    }
     cout << "=========================================\n";
     cout << "\nPressione qualquer tecla para voltar ao menu.";
     getch();
 }
 
-void atualizarRanking(const string &playerName, int totalPontos, int tempoGasto) {
+void atualizarRanking(const string &playerName, int totalPontos, int tempoGasto, int jogador) {
     vector<Ranking> listaRanking;
-    ifstream arquivoLeitura("ranking.txt"); // CORRIGIDO
+    ifstream arquivoLeitura("ranking.txt");
     if (arquivoLeitura.is_open()) {
         string linha;
         while (getline(arquivoLeitura, linha)) {
@@ -866,16 +1681,16 @@ void atualizarRanking(const string &playerName, int totalPontos, int tempoGasto)
     Ranking novoRegistro;
     novoRegistro.playerName = playerName;
     novoRegistro.pontuacao = (totalPontos < 0 ? 0 : totalPontos);
-    novoRegistro.bombas = bombasUsadas;
-    novoRegistro.movimentos = movimentos;
-    novoRegistro.caixas = caixasDestruidas;
+    novoRegistro.bombas = bombasUsadasJogador[jogador];
+    novoRegistro.movimentos = movimentosJogador[jogador];
+    novoRegistro.caixas = caixasDestruidasJogador[jogador];
     novoRegistro.tempo = tempoGasto;
     novoRegistro.data = dataStr;
     listaRanking.push_back(novoRegistro);
 
     sort(listaRanking.begin(), listaRanking.end(), compararPontuacao);
 
-    ofstream arquivoEscrita("ranking.txt", ios::trunc); // CORRIGIDO
+    ofstream arquivoEscrita("ranking.txt", ios::trunc);
     if (arquivoEscrita.is_open()) {
         for (const auto &reg : listaRanking) {
             arquivoEscrita << reg.playerName << "," << reg.pontuacao << "," << reg.bombas << "," << reg.movimentos << "," << reg.caixas << "," << reg.tempo << "," << reg.data << "\n";
@@ -885,12 +1700,46 @@ void atualizarRanking(const string &playerName, int totalPontos, int tempoGasto)
 }
 
 bool posicaoProtegida(int linha, int coluna) {
+    // Area protegida do Jogador 1: canto superior esquerdo.
     if (linha == 1 && coluna == 1) return true;
     if (linha == 1 && coluna == 2) return true;
     if (linha == 1 && coluna == 3) return true;
     if (linha == 2 && coluna == 1) return true;
     if (linha == 3 && coluna == 1) return true;
+
+    // Area protegida do Jogador 2: canto superior direito.
+    // Ele nasce em {1,13} e tem uma saida pela esquerda e outra para baixo.
+    if (quantidadeJogadoresCampanha == 2) {
+        if (linha == 1 && coluna == 13) return true;
+        if (linha == 1 && coluna == 12) return true;
+        if (linha == 1 && coluna == 11) return true;
+        if (linha == 2 && coluna == 13) return true;
+        if (linha == 3 && coluna == 13) return true;
+    }
     return false;
+}
+
+void limparAreasProtegidasJogadores(int mapaAtual[TAM][TAM]) {
+    for (int i = 0; i < TAM; i++) {
+        for (int j = 0; j < TAM; j++) {
+            if (posicaoProtegida(i, j) && mapaAtual[i][j] != 1) {
+                mapaAtual[i][j] = 0;
+            }
+        }
+    }
+}
+
+bool todosJogadoresPassaramPortal(bool jogadoresNoPortal[], Personagem jogadores[], int qtdJogadores) {
+    bool alguemVivo = false;
+
+    for (int i = 0; i < qtdJogadores; i++) {
+        if (jogadores[i].hp) {
+            alguemVivo = true;
+            if (!jogadoresNoPortal[i]) return false;
+        }
+    }
+
+    return alguemVivo;
 }
 
 void gerarCaixasAleatorias(int mapaAtual[TAM][TAM], int chanceCaixa) {
@@ -902,6 +1751,33 @@ void gerarCaixasAleatorias(int mapaAtual[TAM][TAM], int chanceCaixa) {
                 }
             }
         }
+    }
+}
+
+
+int escolherQuantidadeJogadores() {
+    while (true) {
+        limparTela();
+        cout << "=========================================\n";
+        cout << "              MODO DE JOGO               \n";
+        cout << "=========================================\n";
+        cout << " [1] Um jogador\n";
+        cout << "     Jogador 1 usa WASD e ESPACO.\n\n";
+        cout << " [2] Dois jogadores\n";
+        cout << "     Jogador 1 usa WASD e ESPACO.\n";
+        cout << "     Jogador 2 usa SETAS e DELETE.\n";
+        cout << "     Cada jogador informa seu nome e tem\n";
+        cout << "     ranking individual.\n\n";
+        cout << " [3] Robo jogando sozinho\n";
+        cout << "     O robo faz tudo automaticamente:\n";
+        cout << "     anda, planta bombas, foge e busca o portal.\n";
+        cout << "     Voce acompanha a acao dele na tela.\n";
+        cout << "-----------------------------------------\n";
+        cout << " Escolha uma opcao: ";
+        char opcao = getch();
+        if (opcao == '1') return 1;
+        if (opcao == '2') return 2;
+        if (opcao == '3') return 3;
     }
 }
 
@@ -929,6 +1805,9 @@ int main() {
     SetConsoleOutputCP(CP_UTF8);
     srand(time(NULL));
 
+    verificarEGerarSons();
+    SoundManager::inicializar();
+
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     CONSOLE_CURSOR_INFO cursorInfo;
     GetConsoleCursorInfo(out, &cursorInfo);
@@ -939,7 +1818,7 @@ int main() {
 
     while(true) {
         if (tocarMusicaMenu) {
-            PlaySound(TEXT("C:\\Users\\lucas\\OneDrive\\Documentos\\CC\\bomberman\\resources\\sounds\\intro.wav"), NULL, SND_FILENAME | SND_ASYNC | SND_LOOP | SND_NODEFAULT);
+            SoundManager::tocarIntro();
             tocarMusicaMenu = false;
         }
 
@@ -949,16 +1828,33 @@ int main() {
         char opcaoMenu = getch();
 
         if (opcaoMenu == '1') {
-            PlaySound(NULL, 0, 0); // Desliga a música para começar o jogo
+            SoundManager::pararIntro(); // Desliga a música para começar o jogo
 
+            modoJogoCampanha = escolherQuantidadeJogadores();
+            roboAtivo = (modoJogoCampanha == 3);
+            quantidadeJogadoresCampanha = (modoJogoCampanha == 2 ? 2 : 1);
             int dificuldade = escolherDificuldade();
-            playerName = "";
+            playerNames[0] = "";
+            playerNames[1] = "";
+
+            // Reinicia os contadores apenas no começo da campanha, não a cada fase.
+            movimentos = 0;
+            bombasUsadas = 0;
+            inimigosAbatidos = 0;
+            caixasDestruidas = 0;
+            tempoCampanhaGasto = 0;
+            for (int i = 0; i < 2; i++) {
+                movimentosJogador[i] = 0;
+                bombasUsadasJogador[i] = 0;
+                inimigosAbatidosJogador[i] = 0;
+                caixasDestruidasJogador[i] = 0;
+            }
 
             for (int fase = 0; fase < quantidadeFases; fase++) {
                 bool venceu = iniciarJogo(dificuldade, fase);
                 if (!venceu) break;
             }
-            tocarMusicaMenu = true;
+            tocarMusicaMenu = true; // Reativa a música ao retornar para o menu
         }
         else if (opcaoMenu == '2') exibirComoFunciona();
         else if (opcaoMenu == '3') exibirDificuldadesEItens();
@@ -967,8 +1863,10 @@ int main() {
         else if (opcaoMenu == '6') {
             limparTela();
             cout << "Obrigado por jogar! Saindo...\n";
+            SoundManager::fechar();
             break;
         }
     }
+    SoundManager::fechar();
     return 0;
 }
