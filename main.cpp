@@ -14,326 +14,129 @@
 #include "resources/mapas.h"
 #include <cstdint>
 
-// --- ESTRUTURA DO CABEÇALHO WAV ---
-#pragma pack(push, 1)
-struct WAVHeader {
-    char chunkId[4] = {'R', 'I', 'F', 'F'};
-    uint32_t chunkSize;
-    char format[4] = {'W', 'A', 'V', 'E'};
-    char subchunk1Id[4] = {'f', 'm', 't', ' '};
-    uint32_t subchunk1Size = 16;
-    uint16_t audioFormat = 1; // PCM
-    uint16_t numChannels = 1; // Mono
-    uint32_t sampleRate = 22050;
-    uint32_t byteRate;
-    uint16_t blockAlign;
-    uint16_t bitsPerSample = 16;
-    char subchunk2Id[4] = {'d', 'a', 't', 'a'};
-    uint32_t subchunk2Size;
-};
-#pragma pack(pop)
+using namespace std;
 
-// --- GERADORES DE ÁUDIO ---
-void gerarSomMovimento(const std::string& filePath) {
-    std::ofstream arquivo(filePath, std::ios::binary);
-    if (!arquivo.is_open()) return;
+// --- VARIÁVEIS GLOBAIS DE ÁUDIO ---
+string pathIntro = "";
+string pathMove = "";
+string pathEnemy = "";
+string pathItem = "";
+string pathExplode = "";
+string pathKill = "";
+vector<string> pathBGMs;
 
-    uint32_t sampleRate = 22050;
-    double duracao = 0.08; // 80 ms
-    int numSamples = sampleRate * duracao;
-    uint32_t dataSize = numSamples * 2;
-
-    WAVHeader header;
-    header.chunkSize = 36 + dataSize;
-    header.byteRate = sampleRate * 2;
-    header.blockAlign = 2;
-    header.subchunk2Size = dataSize;
-
-    arquivo.write(reinterpret_cast<char*>(&header), sizeof(header));
-
-    for (int i = 0; i < numSamples; i++) {
-        double t = (double)i / sampleRate;
-        double volume = 1.0 - (t / duracao);
-        double f = 120.0 - (70.0 * (t / duracao));
-        double angle = 2.0 * 3.14159265 * f * t;
-        int16_t sample = static_cast<int16_t>(std::sin(angle) * 8000.0 * volume);
-        arquivo.write(reinterpret_cast<char*>(&sample), sizeof(sample));
+// --- FUNÇÕES DE ÁUDIO ---
+string encontrarSom(string caminhoRelativo) {
+    for (size_t i = 0; i < caminhoRelativo.length(); i++) {
+        if (caminhoRelativo[i] == '/') caminhoRelativo[i] = '\\';
     }
-    arquivo.close();
+    ifstream f(caminhoRelativo);
+    if (f.good()) return caminhoRelativo;
+    
+    string path2 = "..\\" + caminhoRelativo;
+    ifstream f2(path2);
+    if (f2.good()) return path2;
+
+    string path3 = "..\\..\\" + caminhoRelativo;
+    ifstream f3(path3);
+    if (f3.good()) return path3;
+
+    return caminhoRelativo;
 }
 
-void gerarSomItem(const std::string& filePath) {
-    std::ofstream arquivo(filePath, std::ios::binary);
-    if (!arquivo.is_open()) return;
-
-    uint32_t sampleRate = 22050;
-    double duracao = 0.20; // 200 ms
-    int numSamples = sampleRate * duracao;
-    uint32_t dataSize = numSamples * 2;
-
-    WAVHeader header;
-    header.chunkSize = 36 + dataSize;
-    header.byteRate = sampleRate * 2;
-    header.blockAlign = 2;
-    header.subchunk2Size = dataSize;
-
-    arquivo.write(reinterpret_cast<char*>(&header), sizeof(header));
-
-    for (int i = 0; i < numSamples; i++) {
-        double t = (double)i / sampleRate;
-        double volume = 1.0 - (t / duracao);
-        double f = 880.0;
-        if (t > 0.07) f = 1320.0;
-        if (t > 0.14) f = 1760.0;
-        double angle = 2.0 * 3.14159265 * f * t;
-        double sineVal = std::sin(angle);
-        double val = (sineVal > 0.0) ? 1.0 : -1.0; // Square wave
-        int16_t sample = static_cast<int16_t>(val * 4000.0 * volume);
-        arquivo.write(reinterpret_cast<char*>(&sample), sizeof(sample));
-    }
-    arquivo.close();
+string obterCaminhoMCI(const string& caminhoRelativo) {
+    char buffer[MAX_PATH];
+    DWORD retval = GetFullPathNameA(caminhoRelativo.c_str(), MAX_PATH, buffer, NULL);
+    string absPath = (retval == 0) ? caminhoRelativo : string(buffer);
+    
+    char shortBuffer[MAX_PATH];
+    DWORD shortRetval = GetShortPathNameA(absPath.c_str(), shortBuffer, MAX_PATH);
+    if (shortRetval == 0) return absPath;
+    return string(shortBuffer);
 }
 
-void gerarSomInimigo(const std::string& filePath) {
-    std::ofstream arquivo(filePath, std::ios::binary);
-    if (!arquivo.is_open()) return;
-
-    uint32_t sampleRate = 22050;
-    double duracao = 0.12; // 120 ms
-    int numSamples = sampleRate * duracao;
-    uint32_t dataSize = numSamples * 2;
-
-    WAVHeader header;
-    header.chunkSize = 36 + dataSize;
-    header.byteRate = sampleRate * 2;
-    header.blockAlign = 2;
-    header.subchunk2Size = dataSize;
-
-    arquivo.write(reinterpret_cast<char*>(&header), sizeof(header));
-
-    for (int i = 0; i < numSamples; i++) {
-        double t = (double)i / sampleRate;
-        double volume = 1.0 - (t / duracao);
-        double f = 130.0 + 50.0 * std::sin(2.0 * 3.14159265 * 40.0 * t);
-        double angle = 2.0 * 3.14159265 * f * t;
-        int16_t sample = static_cast<int16_t>(std::sin(angle) * 7000.0 * volume);
-        arquivo.write(reinterpret_cast<char*>(&sample), sizeof(sample));
-    }
-    arquivo.close();
+void pararTudoMCI() {
+    mciSendStringA("stop intro", NULL, 0, NULL);
+    mciSendStringA("close intro", NULL, 0, NULL);
+    mciSendStringA("stop bgm", NULL, 0, NULL);
+    mciSendStringA("close bgm", NULL, 0, NULL);
 }
 
-void gerarSomExplosao(const std::string& filePath) {
-    std::ofstream arquivo(filePath, std::ios::binary);
-    if (!arquivo.is_open()) return;
+void inicializarAudio() {
+    pathIntro = encontrarSom("resources\\sounds\\intro.wav");
+    pathMove = encontrarSom("resources\\sounds\\move.wav");
+    pathEnemy = encontrarSom("resources\\sounds\\enemy.wav");
+    pathItem = encontrarSom("resources\\sounds\\item.wav");
+    pathExplode = encontrarSom("resources\\sounds\\explodir.wav");
+    pathKill = encontrarSom("resources\\sounds\\kill.wav");
 
-    uint32_t sampleRate = 22050;
-    double duracao = 0.40; // 400 ms
-    int numSamples = sampleRate * duracao;
-    uint32_t dataSize = numSamples * 2;
-
-    WAVHeader header;
-    header.chunkSize = 36 + dataSize;
-    header.byteRate = sampleRate * 2;
-    header.blockAlign = 2;
-    header.subchunk2Size = dataSize;
-
-    arquivo.write(reinterpret_cast<char*>(&header), sizeof(header));
-
-    for (int i = 0; i < numSamples; i++) {
-        double t = (double)i / sampleRate;
-        double volume = 1.0 - (t / duracao);
-        double noise = (double)(rand() % 2000 - 1000) / 1000.0;
-        double rumble = std::sin(2.0 * 3.14159265 * 60.0 * t);
-        int16_t sample = static_cast<int16_t>((noise * 0.7 + rumble * 0.3) * 12000.0 * volume);
-        arquivo.write(reinterpret_cast<char*>(&sample), sizeof(sample));
-    }
-    arquivo.close();
+    // Fases do jogo
+    pathBGMs.clear();
+    pathBGMs.push_back(encontrarSom("resources\\sounds\\bgm1.wav")); // Fase 1
+    pathBGMs.push_back(encontrarSom("resources\\sounds\\bgm2.wav")); // Fase 2
+    pathBGMs.push_back(encontrarSom("resources\\sounds\\bgm3.wav")); // Fase 3
+    pathBGMs.push_back(encontrarSom("resources\\sounds\\bgm-boss.wav")); // Boss
 }
 
-void gerarSomKill(const std::string& filePath) {
-    std::ofstream arquivo(filePath, std::ios::binary);
-    if (!arquivo.is_open()) return;
-
-    uint32_t sampleRate = 22050;
-    double duracao = 0.25; // 250 ms
-    int numSamples = sampleRate * duracao;
-    uint32_t dataSize = numSamples * 2;
-
-    WAVHeader header;
-    header.chunkSize = 36 + dataSize;
-    header.byteRate = sampleRate * 2;
-    header.blockAlign = 2;
-    header.subchunk2Size = dataSize;
-
-    arquivo.write(reinterpret_cast<char*>(&header), sizeof(header));
-
-    for (int i = 0; i < numSamples; i++) {
-        double t = (double)i / sampleRate;
-        double volume = 1.0 - (t / duracao);
-        double f = 800.0 - 650.0 * (t / duracao);
-        double angle = 2.0 * 3.14159265 * f * t;
-        double sineVal = std::sin(angle);
-        double val = (sineVal > 0.0) ? 1.0 : -1.0; // Square wave
-        int16_t sample = static_cast<int16_t>(val * 5000.0 * volume);
-        arquivo.write(reinterpret_cast<char*>(&sample), sizeof(sample));
-    }
-    arquivo.close();
+void fecharAudio() {
+    pararTudoMCI();
+    PlaySoundA(NULL, NULL, 0);
 }
 
-// --- CLASSE SOUND MANAGER (HYBRID ENGINE WITH DOS 8.3 SHORT PATHS) ---
-class SoundManager {
-public:
-    static std::string pathIntro;
-    static std::string pathMove;
-    static std::string pathEnemy;
-    static std::string pathItem;
-    static std::string pathExplode;
-    static std::string pathKill;
-    static std::vector<std::string> pathBGMs;
-
-    static void inicializar() {
-        pathIntro = encontrarSom("resources\\sounds\\intro.wav");
-        pathMove = encontrarSom("resources\\sounds\\move.wav");
-        pathEnemy = encontrarSom("resources\\sounds\\enemy.wav");
-        pathItem = encontrarSom("resources\\sounds\\item.wav");
-        pathExplode = encontrarSom("resources\\sounds\\explodir.wav");
-        pathKill = encontrarSom("resources\\sounds\\kill.wav");
-
-        // Fases do jogo. Atualmente todas usam bgm1.wav, mas
-        // já configurado em vetor para suportar facilmente bgm2.wav, bgm3.wav, etc. no futuro!
-        pathBGMs.clear();
-        pathBGMs.push_back(encontrarSom("resources\\sounds\\bgm1.wav")); // Fase 1
-        pathBGMs.push_back(encontrarSom("resources\\sounds\\bgm1.wav")); // Fase 2
-        pathBGMs.push_back(encontrarSom("resources\\sounds\\bgm1.wav")); // Fase 3
-        pathBGMs.push_back(encontrarSom("resources\\sounds\\bgm1.wav")); // Fase 4 (Boss)
-    }
-
-    static void fechar() {
-        pararTudoMCI();
-        PlaySoundA(NULL, NULL, 0);
-    }
-
-    static void tocarIntro() {
-        pararTudoMCI();
-        std::string mciPath = obterCaminhoMCI(pathIntro);
-        std::string cmdOpen = "open " + mciPath + " type mpegvideo alias intro";
-        mciSendStringA(cmdOpen.c_str(), NULL, 0, NULL);
-        mciSendStringA("play intro repeat", NULL, 0, NULL);
-    }
-
-    static void pararIntro() {
-        mciSendStringA("stop intro", NULL, 0, NULL);
-        mciSendStringA("close intro", NULL, 0, NULL);
-    }
-
-    static void tocarBGM(int fase) {
-        pararTudoMCI();
-        if (fase < 0 || fase >= (int)pathBGMs.size()) return;
-        
-        std::string mciPath = obterCaminhoMCI(pathBGMs[fase]);
-        std::string cmdOpen = "open " + mciPath + " type mpegvideo alias bgm";
-        mciSendStringA(cmdOpen.c_str(), NULL, 0, NULL);
-        mciSendStringA("play bgm repeat", NULL, 0, NULL);
-    }
-
-    static void pararBGM() {
-        mciSendStringA("stop bgm", NULL, 0, NULL);
-        mciSendStringA("close bgm", NULL, 0, NULL);
-    }
-
-    static void pararTudoMCI() {
-        mciSendStringA("stop intro", NULL, 0, NULL);
-        mciSendStringA("close intro", NULL, 0, NULL);
-        mciSendStringA("stop bgm", NULL, 0, NULL);
-        mciSendStringA("close bgm", NULL, 0, NULL);
-    }
-
-    static void tocarMovimento() {
-        PlaySoundA(pathMove.c_str(), NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
-    }
-
-    static void tocarInimigo() {
-        PlaySoundA(pathEnemy.c_str(), NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
-    }
-
-    static void tocarItem() {
-        PlaySoundA(pathItem.c_str(), NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
-    }
-
-    static void tocarExplosao() {
-        PlaySoundA(pathExplode.c_str(), NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
-    }
-
-    static void tocarKill() {
-        PlaySoundA(pathKill.c_str(), NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
-    }
-
-    static std::string encontrarSom(std::string caminhoRelativo) {
-        for (std::size_t i = 0; i < caminhoRelativo.length(); i++) {
-            if (caminhoRelativo[i] == '/') caminhoRelativo[i] = '\\';
-        }
-        std::ifstream f(caminhoRelativo);
-        if (f.good()) return caminhoRelativo;
-        
-        std::string path2 = "..\\" + caminhoRelativo;
-        std::ifstream f2(path2);
-        if (f2.good()) return path2;
-
-        std::string path3 = "..\\..\\" + caminhoRelativo;
-        std::ifstream f3(path3);
-        if (f3.good()) return path3;
-
-        return caminhoRelativo;
-    }
-
-private:
-    static std::string obterCaminhoMCI(const std::string& caminhoRelativo) {
-        char buffer[MAX_PATH];
-        DWORD retval = GetFullPathNameA(caminhoRelativo.c_str(), MAX_PATH, buffer, NULL);
-        std::string absPath = (retval == 0) ? caminhoRelativo : std::string(buffer);
-        
-        char shortBuffer[MAX_PATH];
-        DWORD shortRetval = GetShortPathNameA(absPath.c_str(), shortBuffer, MAX_PATH);
-        if (shortRetval == 0) return absPath;
-        return std::string(shortBuffer);
-    }
-};
-
-// Definição dos membros estáticos do SoundManager
-std::string SoundManager::pathIntro = "";
-std::string SoundManager::pathMove = "";
-std::string SoundManager::pathEnemy = "";
-std::string SoundManager::pathItem = "";
-std::string SoundManager::pathExplode = "";
-std::string SoundManager::pathKill = "";
-std::vector<std::string> SoundManager::pathBGMs;
-
-void verificarEGerarSons() {
-    std::string baseDir = "";
-    if (std::ifstream("resources\\sounds\\intro.wav").good()) {
-        baseDir = "resources\\sounds\\";
-    } else if (std::ifstream("..\\resources\\sounds\\intro.wav").good()) {
-        baseDir = "..\\resources\\sounds\\";
-    } else if (std::ifstream("..\\..\\resources\\sounds\\intro.wav").good()) {
-        baseDir = "..\\..\\resources\\sounds\\";
-    } else {
-        CreateDirectoryA("resources", NULL);
-        CreateDirectoryA("resources\\sounds", NULL);
-        baseDir = "resources\\sounds\\";
-    }
-
-    if (!std::ifstream(baseDir + "move.wav").good()) gerarSomMovimento(baseDir + "move.wav");
-    if (!std::ifstream(baseDir + "item.wav").good()) gerarSomItem(baseDir + "item.wav");
-    if (!std::ifstream(baseDir + "enemy.wav").good()) gerarSomInimigo(baseDir + "enemy.wav");
-    if (!std::ifstream(baseDir + "explodir.wav").good()) gerarSomExplosao(baseDir + "explodir.wav");
-    if (!std::ifstream(baseDir + "kill.wav").good()) gerarSomKill(baseDir + "kill.wav");
+void tocarIntro() {
+    pararTudoMCI();
+    string mciPath = obterCaminhoMCI(pathIntro);
+    string cmdOpen = "open " + mciPath + " type mpegvideo alias intro";
+    mciSendStringA(cmdOpen.c_str(), NULL, 0, NULL);
+    mciSendStringA("play intro repeat", NULL, 0, NULL);
 }
+
+void pararIntro() {
+    mciSendStringA("stop intro", NULL, 0, NULL);
+    mciSendStringA("close intro", NULL, 0, NULL);
+}
+
+void tocarBGM(int fase) {
+    pararTudoMCI();
+    if (fase < 0 || fase >= (int)pathBGMs.size()) return;
+    
+    string mciPath = obterCaminhoMCI(pathBGMs[fase]);
+    string cmdOpen = "open " + mciPath + " type mpegvideo alias bgm";
+    mciSendStringA(cmdOpen.c_str(), NULL, 0, NULL);
+    mciSendStringA("play bgm repeat", NULL, 0, NULL);
+}
+
+void pararBGM() {
+    mciSendStringA("stop bgm", NULL, 0, NULL);
+    mciSendStringA("close bgm", NULL, 0, NULL);
+}
+
+void tocarMovimento() {
+    PlaySoundA(pathMove.c_str(), NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+}
+
+void tocarInimigo() {
+    PlaySoundA(pathEnemy.c_str(), NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+}
+
+void tocarItem() {
+    PlaySoundA(pathItem.c_str(), NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+}
+
+void tocarExplosao() {
+    PlaySoundA(pathExplode.c_str(), NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+}
+
+void tocarKill() {
+    PlaySoundA(pathKill.c_str(), NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+}
+
+
 
 #define TAM 15
 #define quantidadeFases 4
 #define quantidadeDificuldades 3
 
-using namespace std;
 
 // --- VARIÁVEIS GLOBAIS DE PONTUAÇÃO ---
 int movimentos = 0;
@@ -365,7 +168,7 @@ struct Ranking {
     int movimentos;
     int caixas;
     int tempo;
-    std::string data;
+    string data;
 };
 
 struct Coordenadas {
@@ -405,6 +208,7 @@ struct Personagem {
     bool bombaRelogio = false;
     bool invulneravel = false;
     bool fantasma = false;
+    DWORD tempoMover = 0;
 };
 
 // --- MAPAS DO JOGO ---
@@ -443,7 +247,7 @@ void gerarCaixasAleatorias(int mapaAtual[TAM][TAM], int chanceCaixa);
 bool posicaoProtegida(int linha, int coluna);
 void limparAreasProtegidasJogadores(int mapaAtual[TAM][TAM]);
 bool todosJogadoresPassaramPortal(bool jogadoresNoPortal[], Personagem jogadores[], int qtdJogadores);
-void exibirTelaFinal(int tempoGasto);
+void exibirTelaFinal(int tempoGasto, bool venceuCampanha);
 int escolherDificuldade();
 void acoesBoss(int mapaAtual[TAM][TAM], Inimigo &boss, Personagem jogadores[], int qtdJogadores, vector<Bomba> &bombasBoss);
 void gerenciarBombasBoss(int mapaAtual[TAM][TAM], vector<Bomba> &bombasBoss, Personagem jogadores[], int qtdJogadores, Inimigo inimigos[], int qtd);
@@ -454,8 +258,9 @@ bool posicaoPerigosaParaRobo(int mapaAtual[TAM][TAM], int x, int y, const vector
 bool existeRotaDeFugaParaRobo(int mapaAtual[TAM][TAM], Personagem &robo, vector<Bomba> bombasP1, vector<Bomba> bombasP2, Inimigo inimigos[], int quantidadeInimigos);
 int escolherMelhorDirecaoRobo(int mapaAtual[TAM][TAM], Personagem &robo, const vector<Bomba> &bombasP1, const vector<Bomba> &bombasP2, Inimigo inimigos[], int quantidadeInimigos, Coordenadas alvo, bool fugindo);
 int escolherDirecaoFugaRoboBFS(int mapaAtual[TAM][TAM], Personagem &robo, const vector<Bomba> &bombasP1, const vector<Bomba> &bombasP2, Inimigo inimigos[], int quantidadeInimigos);
+int escolherDirecaoAlvoRoboBFS(int mapaAtual[TAM][TAM], Personagem &robo, const vector<Bomba> &bombasP1, const vector<Bomba> &bombasP2, Inimigo inimigos[], int quantidadeInimigos, Coordenadas alvo);
 bool tentarMoverJogador(int jogador, int dx, int dy, Personagem jogadores[], int qtdJogadores, int mapaAtual[TAM][TAM], vector<Bomba> &bombasP1, vector<Bomba> &bombasP2);
-bool plantarBombaJogador(int jogador, Personagem jogadores[], vector<Bomba> &bombasP1, vector<Bomba> &bombasP2);
+bool plantarBombaJogador(int jogador, Personagem jogadores[], vector<Bomba> &bombasP1, vector<Bomba> &bombasP2, int mapaAtual[TAM][TAM]);
 void executarRobo(int mapaAtual[TAM][TAM], Personagem jogadores[], int qtdJogadores, vector<Bomba> &bombasP1, vector<Bomba> &bombasP2, Inimigo inimigos[], int quantidadeInimigos, bool portalAtivo, Coordenadas portalPos);
 
 
@@ -473,6 +278,30 @@ void exibirMensagemStatus(string msg, int delayMs) {
     Sleep(delayMs);
 }
 bool iniciarJogo(int dificuldade, int fase) {
+    bool novaCampanha = (fase == 0);
+    if (playerNames[0] == "") {
+        limparTela();
+        if (roboAtivo) {
+            cout << "Digite o nickname do Robo para o ranking: ";
+            cin >> playerNames[0];
+            acaoRoboAtual = "Analisando o mapa";
+        } else {
+            cout << "Digite o nickname do Jogador 1: ";
+            cin >> playerNames[0];
+            if (quantidadeJogadoresCampanha == 2) {
+                cout << "Digite o nickname do Jogador 2: ";
+                cin >> playerNames[1];
+            }
+        }
+    }
+
+    // Cheat code: se o nickname for "boss", pula direto para a fase final do Boss (fase 3)
+    if (playerNames[0] == "boss" || playerNames[0] == "BOSS" || playerNames[0] == "Boss") {
+        fase = 3;
+    } else if (playerNames[0] == "phase2" || playerNames[0] == "PHASE2" || playerNames[0] == "Phase2") {
+        fase = 2;
+    }
+
     bool venceuFase = false;
     int mapaAtual[TAM][TAM];
     int quantidadeInimigos;
@@ -520,21 +349,19 @@ bool iniciarJogo(int dificuldade, int fase) {
     portalPos = {-1, -1};
 
     static Personagem jogadores[2];
-    if (fase == 0) {
-        for (int i = 0; i < 2; i++) {
-            jogadores[i].posicao = (i == 0 ? Coordenadas{1, 1} : Coordenadas{1, 13});
+    for (int i = 0; i < 2; i++) {
+        jogadores[i].posicao = (i == 0 ? Coordenadas{1, 1} : Coordenadas{1, 13});
+        if (novaCampanha) {
             jogadores[i].hp = true;
             jogadores[i].vidas = 1;
-            jogadores[i].raioBomba = 1;
-            jogadores[i].maxBombas = 1;
-            jogadores[i].velocidade = 1;
-            jogadores[i].bombaRelogio = false;
-            jogadores[i].invulneravel = false;
-            jogadores[i].fantasma = false;
         }
-    } else {
-        jogadores[0].posicao = {1, 1};
-        jogadores[1].posicao = {1, 13};
+        jogadores[i].raioBomba = 1;
+        jogadores[i].maxBombas = 1;
+        jogadores[i].velocidade = 1;
+        jogadores[i].bombaRelogio = false;
+        jogadores[i].invulneravel = false;
+        jogadores[i].fantasma = false;
+        jogadores[i].tempoMover = 0;
     }
 
     Inimigo* inimigos = new Inimigo[quantidadeInimigos];
@@ -569,22 +396,6 @@ bool iniciarJogo(int dificuldade, int fase) {
 
     DWORD tempoInicio = GetTickCount();
 
-    if (playerNames[0] == "") {
-        limparTela();
-        if (roboAtivo) {
-            cout << "Digite o nickname do Robo para o ranking: ";
-            cin >> playerNames[0];
-            acaoRoboAtual = "Analisando o mapa";
-        } else {
-            cout << "Digite o nickname do Jogador 1: ";
-            cin >> playerNames[0];
-            if (quantidadeJogadoresCampanha == 2) {
-                cout << "Digite o nickname do Jogador 2: ";
-                cin >> playerNames[1];
-            }
-        }
-    }
-
     limparTela();
     cout << "Fase " << fase + 1 << "\n";
     if (fase == 3) cout << "CUIDADO! O Boss esta a solta!\n";
@@ -598,7 +409,7 @@ bool iniciarJogo(int dificuldade, int fase) {
     getch();
     limparTela();
 
-    SoundManager::tocarBGM(fase);
+    tocarBGM(fase);
 
     while(jogoAtivo) {
         if (!portalAtivo && verificarVitoria(inimigos, quantidadeInimigos)) {
@@ -631,13 +442,15 @@ bool iniciarJogo(int dificuldade, int fase) {
             else if(tecla == 'a' || tecla == 'A') { jogador = 0; dy = -1; moveu = true; }
             else if(tecla == 'd' || tecla == 'D') { jogador = 0; dy = 1; moveu = true; }
             else if(tecla == ' ') { jogador = 0; plantar = true; }
+
+            //jogador 2
             else if ((tecla == 0 || tecla == -32 || tecla == 224) && quantidadeJogadoresCampanha == 2) {
                 char especial = getch();
                 jogador = 1;
-                if (especial == 72) { dx = -1; moveu = true; }
-                else if (especial == 80) { dx = 1; moveu = true; }
-                else if (especial == 75) { dy = -1; moveu = true; }
-                else if (especial == 77) { dy = 1; moveu = true; }
+                if (especial == 72) { dx = -1; moveu = true; } // UP
+                else if (especial == 80) { dx = 1; moveu = true; } // DOWN
+                else if (especial == 75) { dy = -1; moveu = true; } // LEFT
+                else if (especial == 77) { dy = 1; moveu = true; } // RIGHT
                 else if (especial == 83) { plantar = true; } // DELETE
                 else jogador = -1;
             }
@@ -646,11 +459,19 @@ bool iniciarJogo(int dificuldade, int fase) {
                 vector<Bomba> &bombasDoJogador = (jogador == 0 ? bombasP1 : bombasP2);
 
                 if (plantar) {
-                    plantarBombaJogador(jogador, jogadores, bombasP1, bombasP2);
+                    plantarBombaJogador(jogador, jogadores, bombasP1, bombasP2, mapaAtual);
                 }
 
                 if(moveu) {
-                    tentarMoverJogador(jogador, dx, dy, jogadores, quantidadeJogadoresCampanha, mapaAtual, bombasP1, bombasP2);
+                    DWORD agora = GetTickCount();
+                    int delayMovimento = 250 - (jogadores[jogador].velocidade * 40);
+                    if (delayMovimento < 50) delayMovimento = 50;
+
+                    if (agora - jogadores[jogador].tempoMover >= (DWORD)delayMovimento) {
+                        if (tentarMoverJogador(jogador, dx, dy, jogadores, quantidadeJogadoresCampanha, mapaAtual, bombasP1, bombasP2)) {
+                            jogadores[jogador].tempoMover = agora;
+                        }
+                    }
                 }
             }
         }
@@ -709,7 +530,8 @@ bool iniciarJogo(int dificuldade, int fase) {
             }
         }
 
-        if (!existeJogadorVivo(jogadores, quantidadeJogadoresCampanha) && !todosJogadoresPassaramPortal(jogadoresNoPortal, jogadores, quantidadeJogadoresCampanha)) {
+        // Fim de jogo por derrota: nenhum jogador vivo (ou o robô faleceu no modo de simulação autônoma)
+        if (!existeJogadorVivo(jogadores, quantidadeJogadoresCampanha) || (roboAtivo && !jogadores[0].hp)) {
             jogoAtivo = false;
         }
 
@@ -720,7 +542,7 @@ bool iniciarJogo(int dificuldade, int fase) {
     }
 
     limparTela();
-    SoundManager::pararBGM();
+    pararBGM();
 
     int tempoGasto = (GetTickCount() - tempoInicio) / 1000;
     tempoCampanhaGasto += tempoGasto;
@@ -729,7 +551,8 @@ bool iniciarJogo(int dificuldade, int fase) {
         for (int i = 0; i < quantidadeJogadoresCampanha; i++) {
             atualizarRanking(playerNames[i], calcularPontosJogador(i), tempoCampanhaGasto, i);
         }
-        exibirTelaFinal(tempoCampanhaGasto);
+        bool venceuCampanha = (venceuFase && (fase == quantidadeFases - 1));
+        exibirTelaFinal(tempoCampanhaGasto, venceuCampanha);
     }
 
     delete[] inimigos;
@@ -806,6 +629,9 @@ void propagarFogoRecursivo(int mapaAtual[TAM][TAM], int x, int y, int raio, int 
         if (dono >= 0 && dono < 2) caixasDestruidasJogador[dono]++;
         if (rand() % 100 < 40) mapaAtual[nx][ny] = (rand() % 7) + 6;
         else mapaAtual[nx][ny] = 4;
+        
+        // A explosão da bomba passa pelo bloco quebrável e continua propagando de acordo com o raio restante
+        propagarFogoRecursivo(mapaAtual, nx, ny, raio - 1, dx, dy, dono);
         return;
     }
 
@@ -818,7 +644,7 @@ void limparExplosao(int mapaAtual[TAM][TAM]) {
 }
 
 void desenharExplosao(int mapaAtual[TAM][TAM], int fogoX, int fogoY, Personagem jogadores[], int qtdJogadores, int dono, Inimigo inimigos[], int qtd, int raio) {
-    SoundManager::tocarExplosao();
+    tocarExplosao();
     mapaAtual[fogoX][fogoY] = 4;
     propagarFogoRecursivo(mapaAtual, fogoX, fogoY, raio, 1, 0, dono);
     propagarFogoRecursivo(mapaAtual, fogoX, fogoY, raio, -1, 0, dono);
@@ -832,7 +658,7 @@ void desenharExplosao(int mapaAtual[TAM][TAM], int fogoX, int fogoY, Personagem 
                 inimigos[k].posicao.X = -1;
                 inimigosAbatidos++;
                 if (dono >= 0 && dono < 2) inimigosAbatidosJogador[dono]++;
-                SoundManager::tocarKill();
+                tocarKill();
             } else if (inimigos[k].isBoss) {
                 inimigos[k].tempoTeleporte = 0;
             }
@@ -854,25 +680,20 @@ void acoesBoss(int mapaAtual[TAM][TAM], Inimigo &boss, Personagem jogadores[], i
     DWORD agora = GetTickCount();
     if (agora - boss.tempoTeleporte > 5000) {
         vector<Coordenadas> livres;
-        for (int i = 0; i < TAM; i++) for (int j = 0; j < TAM; j++) {
+        for (int i = 1; i < TAM - 1; i++) for (int j = 1; j < TAM - 1; j++) {
             if (mapaAtual[i][j] == 0) {
                 bool longe = true;
                 for (int p = 0; p < qtdJogadores; p++) if (jogadores[p].hp && abs(i - jogadores[p].posicao.X) <= 2 && abs(j - jogadores[p].posicao.Y) <= 2) longe = false;
                 if (longe) livres.push_back({i, j});
             }
         }
-        if (!livres.empty()) boss.posicao = livres[rand() % livres.size()];
+        if (!livres.empty()) {
+            Coordenadas novaPos = livres[rand() % livres.size()];
+            if (novaPos.X > 0 && novaPos.X < TAM - 1 && novaPos.Y > 0 && novaPos.Y < TAM - 1) {
+                boss.posicao = novaPos;
+            }
+        }
         boss.tempoTeleporte = agora;
-    }
-    if (agora - boss.tempoSpawnBomba > 4000) {
-        int alvo = 0;
-        for (int p = 0; p < qtdJogadores; p++) if (jogadores[p].hp) { alvo = p; break; }
-        Bomba b;
-        b.posicao = jogadores[alvo].posicao;
-        b.bombaAtiva = true;
-        b.tempobomba = agora;
-        bombasBoss.push_back(b);
-        boss.tempoSpawnBomba = agora;
     }
 }
 
@@ -961,7 +782,7 @@ void moverInimigo(int mapaAtual[TAM][TAM], Inimigo &ini, vector<Bomba> &bombasP1
             }
         }
         if (pertoDeJogador && (rand() % 100 < 25)) {
-            SoundManager::tocarInimigo();
+            tocarInimigo();
         }
     } else ini.direcao = rand() % 4;
 
@@ -986,12 +807,17 @@ bool existeJogadorVivo(Personagem jogadores[], int qtdJogadores) {
     return false;
 }
 
-bool plantarBombaJogador(int jogador, Personagem jogadores[], vector<Bomba> &bombasP1, vector<Bomba> &bombasP2) {
+bool plantarBombaJogador(int jogador, Personagem jogadores[], vector<Bomba> &bombasP1, vector<Bomba> &bombasP2, int mapaAtual[TAM][TAM]) {
     vector<Bomba> &bombasDoJogador = (jogador == 0 ? bombasP1 : bombasP2);
     int ativas = 0;
     for (const auto &b : bombasDoJogador) if (b.bombaAtiva) ativas++;
     if (ativas >= jogadores[jogador].maxBombas) return false;
     if (existeBombaNaPosicaoTodas(bombasP1, bombasP2, jogadores[jogador].posicao.X, jogadores[jogador].posicao.Y)) return false;
+
+    // Não permite plantar bomba dentro de caixas quebráveis (2) ou paredes (1)
+    int px = jogadores[jogador].posicao.X;
+    int py = jogadores[jogador].posicao.Y;
+    if (mapaAtual[px][py] == 1 || mapaAtual[px][py] == 2) return false;
 
     Bomba novaBomba;
     novaBomba.tempobomba = GetTickCount();
@@ -1023,7 +849,7 @@ bool tentarMoverJogador(int jogador, int dx, int dy, Personagem jogadores[], int
             case 12: jogadores[jogador].fantasma = true; break;
         }
         mapaAtual[nx][ny] = 0;
-        SoundManager::tocarItem();
+        tocarItem();
         pegouItem = true;
     }
     jogadores[jogador].posicao.X = nx;
@@ -1031,7 +857,7 @@ bool tentarMoverJogador(int jogador, int dx, int dy, Personagem jogadores[], int
     movimentosJogador[jogador]++;
     movimentos++;
     if (!pegouItem) {
-        SoundManager::tocarMovimento();
+        tocarMovimento();
     }
     return true;
 }
@@ -1039,12 +865,12 @@ bool tentarMoverJogador(int jogador, int dx, int dy, Personagem jogadores[], int
 bool linhaLivreParaExplosao(int mapaAtual[TAM][TAM], int x1, int y1, int x2, int y2, int raio) {
     if (x1 == x2 && abs(y1-y2) <= raio) {
         int passo = (y2 > y1) ? 1 : -1;
-        for (int y = y1 + passo; y != y2; y += passo) if (mapaAtual[x1][y] == 1 || mapaAtual[x1][y] == 2) return false;
+        for (int y = y1 + passo; y != y2; y += passo) if (mapaAtual[x1][y] == 1) return false;
         return true;
     }
     if (y1 == y2 && abs(x1-x2) <= raio) {
         int passo = (x2 > x1) ? 1 : -1;
-        for (int x = x1 + passo; x != x2; x += passo) if (mapaAtual[x][y1] == 1 || mapaAtual[x][y1] == 2) return false;
+        for (int x = x1 + passo; x != x2; x += passo) if (mapaAtual[x][y1] == 1) return false;
         return true;
     }
     return false;
@@ -1217,16 +1043,111 @@ int escolherDirecaoFugaRoboBFS(int mapaAtual[TAM][TAM], Personagem &robo, const 
     return melhorDir;
 }
 
+int escolherDirecaoAlvoRoboBFS(int mapaAtual[TAM][TAM], Personagem &robo, const vector<Bomba> &bombasP1, const vector<Bomba> &bombasP2, Inimigo inimigos[], int quantidadeInimigos, Coordenadas alvo) {
+    if (alvo.X == -1) return -1;
+
+    int dirs[4][2] = {{-1,0},{1,0},{0,-1},{0,1}};
+
+    struct NoAlvo {
+        int x, y, primeiroPasso, passos;
+    };
+
+    bool visitado[TAM][TAM] = {};
+    queue<NoAlvo> fila;
+    fila.push({robo.posicao.X, robo.posicao.Y, -1, 0});
+    visitado[robo.posicao.X][robo.posicao.Y] = true;
+
+    // Determina se o alvo é o portal (que podemos pisar exatamente) ou outra coisa (como caixa/inimigo)
+    bool ehPortal = (mapaAtual[alvo.X][alvo.Y] == 5);
+
+    while (!fila.empty()) {
+        NoAlvo atual = fila.front();
+        fila.pop();
+
+        // Se alcançou o objetivo (ou ficou adjacente no caso de caixas/inimigos)
+        bool alcancou = false;
+        if (ehPortal) {
+            alcancou = (atual.x == alvo.X && atual.y == alvo.Y);
+        } else {
+            alcancou = (abs(atual.x - alvo.X) + abs(atual.y - alvo.Y) <= 1);
+        }
+
+        if (alcancou && atual.primeiroPasso != -1) {
+            // Verifica se o primeiro passo é seguro (não é perigoso)
+            int px = robo.posicao.X + dirs[atual.primeiroPasso][0];
+            int py = robo.posicao.Y + dirs[atual.primeiroPasso][1];
+            if (!posicaoPerigosaParaRobo(mapaAtual, px, py, bombasP1, bombasP2, inimigos, quantidadeInimigos, robo.raioBomba, 1)) {
+                return atual.primeiroPasso;
+            }
+        }
+
+        // Limita a busca para evitar processamento excessivo (no console 30 passos cobre qualquer rota)
+        if (atual.passos >= 30) continue;
+
+        for (int i = 0; i < 4; i++) {
+            int nx = atual.x + dirs[i][0];
+            int ny = atual.y + dirs[i][1];
+
+            if (nx < 0 || nx >= TAM || ny < 0 || ny >= TAM || visitado[nx][ny]) continue;
+
+            // Só pode caminhar por caminhos válidos
+            if (!verificaCaminho(mapaAtual, nx, ny, bombasP1, bombasP2, robo.fantasma)) continue;
+
+            // Não deve caminhar por caminhos que sejam perigosos (com bombas ativas ou monstros colados)
+            if (posicaoPerigosaParaRobo(mapaAtual, nx, ny, bombasP1, bombasP2, inimigos, quantidadeInimigos, robo.raioBomba, 1)) continue;
+
+            visitado[nx][ny] = true;
+            int primeiro = (atual.primeiroPasso == -1) ? i : atual.primeiroPasso;
+            fila.push({nx, ny, primeiro, atual.passos + 1});
+        }
+    }
+
+    // Se o BFS não encontrou caminho seguro, recorre ao método heurístico clássico de 1 passo
+    return escolherMelhorDirecaoRobo(mapaAtual, robo, bombasP1, bombasP2, inimigos, quantidadeInimigos, alvo, false);
+}
+
 void executarRobo(int mapaAtual[TAM][TAM], Personagem jogadores[], int qtdJogadores, vector<Bomba> &bombasP1, vector<Bomba> &bombasP2, Inimigo inimigos[], int quantidadeInimigos, bool portalAtivo, Coordenadas portalPos) {
     if (!roboAtivo || !jogadores[0].hp) return;
     DWORD agora = GetTickCount();
-    if (agora - ultimoMovimentoRobo < 320) return;
+    int roboDelay = 320 - (jogadores[0].velocidade * 50);
+    if (roboDelay < 70) roboDelay = 70;
+    if (agora - ultimoMovimentoRobo < (DWORD)roboDelay) return;
     ultimoMovimentoRobo = agora;
 
     Personagem &robo = jogadores[0];
     int x = robo.posicao.X;
     int y = robo.posicao.Y;
     int dirs[4][2] = {{-1,0},{1,0},{0,-1},{0,1}};
+
+    // Se o inimigo chegar perto (distância <= 2) e não houver ameaça direta de bomba, planta a bomba e tenta fugir
+    bool ameacaBomba = false;
+    for (const auto &b : bombasP1) {
+        if (b.bombaAtiva && linhaLivreParaExplosao(mapaAtual, b.posicao.X, b.posicao.Y, x, y, robo.raioBomba)) ameacaBomba = true;
+    }
+    for (const auto &b : bombasP2) {
+        if (b.bombaAtiva && linhaLivreParaExplosao(mapaAtual, b.posicao.X, b.posicao.Y, x, y, robo.raioBomba)) ameacaBomba = true;
+    }
+
+    int distInimigo = distanciaAteInimigoMaisProximo(x, y, inimigos, quantidadeInimigos);
+    if (!ameacaBomba && distInimigo <= 2 && (agora - ultimoPlantioRobo > 900)) {
+        if (existeRotaDeFugaParaRobo(mapaAtual, robo, bombasP1, bombasP2, inimigos, quantidadeInimigos)) {
+            if (plantarBombaJogador(0, jogadores, bombasP1, bombasP2, mapaAtual)) {
+                ultimoPlantioRobo = agora;
+                int dirFuga = escolherDirecaoFugaRoboBFS(mapaAtual, robo, bombasP1, bombasP2, inimigos, quantidadeInimigos);
+                if (dirFuga == -1) {
+                    dirFuga = escolherMelhorDirecaoRobo(mapaAtual, robo, bombasP1, bombasP2, inimigos, quantidadeInimigos, {-1, -1}, true);
+                }
+
+                if (dirFuga != -1) {
+                    tentarMoverJogador(0, dirs[dirFuga][0], dirs[dirFuga][1], jogadores, qtdJogadores, mapaAtual, bombasP1, bombasP2);
+                    acaoRoboAtual = "Inimigo perto! Plantou bomba e fugiu";
+                } else {
+                    acaoRoboAtual = "Inimigo perto! Plantou bomba e procura fuga";
+                }
+                return;
+            }
+        }
+    }
 
     bool estaEmPerigo = posicaoPerigosaParaRobo(mapaAtual, x, y, bombasP1, bombasP2, inimigos, quantidadeInimigos, robo.raioBomba, 1);
     if (estaEmPerigo) {
@@ -1269,6 +1190,7 @@ void executarRobo(int mapaAtual[TAM][TAM], Personagem jogadores[], int qtdJogado
         int dirSegura = escolherMelhorDirecaoRobo(mapaAtual, robo, bombasP1, bombasP2, inimigos, quantidadeInimigos, {-1, -1}, true);
         if (dirSegura != -1) {
             tentarMoverJogador(0, dirs[dirSegura][0], dirs[dirSegura][1], jogadores, qtdJogadores, mapaAtual, bombasP1, bombasP2);
+            plantarBombaJogador(0, jogadores, bombasP1, bombasP2, mapaAtual);
             acaoRoboAtual = "Desviando de inimigo enquanto espera a bomba";
         } else {
             acaoRoboAtual = "Aguardando bomba explodir";
@@ -1289,7 +1211,7 @@ void executarRobo(int mapaAtual[TAM][TAM], Personagem jogadores[], int qtdJogado
 
     if ((inimigoPerto || caixaPerto) && agora - ultimoPlantioRobo > 900) {
         if (existeRotaDeFugaParaRobo(mapaAtual, robo, bombasP1, bombasP2, inimigos, quantidadeInimigos)) {
-            if (plantarBombaJogador(0, jogadores, bombasP1, bombasP2)) {
+            if (plantarBombaJogador(0, jogadores, bombasP1, bombasP2, mapaAtual)) {
                 ultimoPlantioRobo = agora;
                 int dirFuga = escolherDirecaoFugaRoboBFS(mapaAtual, robo, bombasP1, bombasP2, inimigos, quantidadeInimigos);
                 if (dirFuga != -1) {
@@ -1327,7 +1249,7 @@ void executarRobo(int mapaAtual[TAM][TAM], Personagem jogadores[], int qtdJogado
         if (alvo.X != -1) acaoRoboAtual = "Procurando alvo com seguranca";
     }
 
-    int melhorDir = escolherMelhorDirecaoRobo(mapaAtual, robo, bombasP1, bombasP2, inimigos, quantidadeInimigos, alvo, false);
+    int melhorDir = escolherDirecaoAlvoRoboBFS(mapaAtual, robo, bombasP1, bombasP2, inimigos, quantidadeInimigos, alvo);
     if (melhorDir != -1) {
         tentarMoverJogador(0, dirs[melhorDir][0], dirs[melhorDir][1], jogadores, qtdJogadores, mapaAtual, bombasP1, bombasP2);
     } else {
@@ -1621,15 +1543,55 @@ void renderizarLinhasRanking() {
     }
 }
 
-void exibirTelaFinal(int tempoGasto) {
+void exibirTelaFinal(int tempoGasto, bool venceuCampanha) {
     limparTela();
-    cout << "=========================================\n";
-    cout << "           FIM DA PARTIDA                \n";
-    cout << "=========================================\n";
+    if (venceuCampanha) {
+        cout << "=========================================================================\n";
+        cout << "  __      _______ _____ _______ ____  _______     __  \n";
+        cout << "  \\ \\    / /_   _/ ____|__   __/ __ \\|  __ \\ \\   / /  \n";
+        cout << "   \\ \\  / /  | || |       | | | |  | | |__) \\ \\_/ /   \n";
+        cout << "    \\ \\/ /   | || |       | | | |  | |  _  / \\   /    \n";
+        cout << "     \\  /   _| || |____   | | | |__| | | \\ \\  | |     \n";
+        cout << "      \\/   |_____\\_____|  |_|  \\____/|_|  \\_\\ |_|     \n";
+        cout << "=========================================================================\n";
+        cout << "                       ___________                                       \n";
+        cout << "                      '._==_==_==_.'                                     \n";
+        cout << R"(                      .-\:      /-.
+)";
+        cout << "                     | (|:.     |) |                                     \n";
+        cout << "                      '-|:.     |-'                                      \n";
+        cout << "                        \\::.    /                                        \n";
+        cout << "                         '::. .'                                         \n";
+        cout << "                           ) (                                           \n";
+        cout << "                         _.' '._                                         \n";
+        cout << "                        `\"\"\"\"\"\"\"`                                        \n";
+        cout << "=========================================================================\n";
+        cout << "                  PARABENS! VOCE VENCEU A CAMPANHA!                      \n";
+        cout << "=========================================================================\n";
+    } else {
+        cout << "=========================================================================\n";
+        cout << "    _____          __  __ ______    ______      ________ _____   \n";
+        cout << "   / ____|   /\\   |  \\/  |  ____|  / __ \\ \\    / /  ____|  __ \\  \n";
+        cout << "  | |  __   /  \\  | \\  / | |__    | |  | \\ \\  / /| |__  | |__) |\n";
+        cout << "  | | |_ | / /\\ \\ | |\\/| |  __|   | |  | |\\ \\/ / |  __| |  _  / \n";
+        cout << "  | |__| |/ ____ \\| |  | | |____  | |__| | \\  /  | |____| | \\ \\  \n";
+        cout << "   \\_____/_/    \\_\\_|  |_|______|  \\____/   \\/   |______|_|  \\_\\\n";
+        cout << "=========================================================================\n";
+        cout << "                          .---.                                          \n";
+        cout << "                         /     \\                                         \n";
+        cout << "                        | R.I.P |                                        \n";
+        cout << "                        |       |                                        \n";
+        cout << "                        |       |                                        \n";
+        cout << "                     \\|       |//                                      \n";
+        cout << "                    ^^^^^^^^^^^^^^^                                      \n";
+        cout << "=========================================================================\n";
+        cout << "                     GAME OVER - TENTE NOVAMENTE!                        \n";
+        cout << "=========================================================================\n";
+    }
     cout << " Tempo total da campanha: " << tempoGasto << " segundos\n";
     for (int i = 0; i < quantidadeJogadoresCampanha; i++) {
         int pontos = calcularPontosJogador(i);
-        cout << "-----------------------------------------\n";
+        cout << "-------------------------------------------------------------------------\n";
         cout << " Jogador " << (i + 1) << ": " << playerNames[i] << "\n";
         cout << " Pontuacao final   : " << pontos << " pontos\n";
         cout << " Movimentos        : " << movimentosJogador[i] << "\n";
@@ -1637,7 +1599,7 @@ void exibirTelaFinal(int tempoGasto) {
         cout << " Inimigos abatidos : " << inimigosAbatidosJogador[i] << "\n";
         cout << " Caixas destruidas : " << caixasDestruidasJogador[i] << "\n";
     }
-    cout << "=========================================\n";
+    cout << "=========================================================================\n";
     cout << "\nPressione qualquer tecla para voltar ao menu.";
     getch();
 }
@@ -1805,8 +1767,7 @@ int main() {
     SetConsoleOutputCP(CP_UTF8);
     srand(time(NULL));
 
-    verificarEGerarSons();
-    SoundManager::inicializar();
+    inicializarAudio();
 
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     CONSOLE_CURSOR_INFO cursorInfo;
@@ -1814,11 +1775,11 @@ int main() {
     cursorInfo.bVisible = false;
     SetConsoleCursorInfo(out, &cursorInfo);
 
-    bool tocarMusicaMenu = true; // CORRIGIDO: Controle da música do menu
+    bool tocarMusicaMenu = true; // Controle da música do menu
 
     while(true) {
         if (tocarMusicaMenu) {
-            SoundManager::tocarIntro();
+            tocarIntro();
             tocarMusicaMenu = false;
         }
 
@@ -1828,7 +1789,7 @@ int main() {
         char opcaoMenu = getch();
 
         if (opcaoMenu == '1') {
-            SoundManager::pararIntro(); // Desliga a música para começar o jogo
+            pararIntro(); // Desliga a música para começar o jogo
 
             modoJogoCampanha = escolherQuantidadeJogadores();
             roboAtivo = (modoJogoCampanha == 3);
@@ -1863,10 +1824,10 @@ int main() {
         else if (opcaoMenu == '6') {
             limparTela();
             cout << "Obrigado por jogar! Saindo...\n";
-            SoundManager::fechar();
+            fecharAudio();
             break;
         }
     }
-    SoundManager::fechar();
+    fecharAudio();
     return 0;
 }
